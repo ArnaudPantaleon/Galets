@@ -32,17 +32,26 @@ The season follows the date. If you prefer it calm, turn off the "Seasonal effec
 
 ## With the background you like
 
-The "My background" card changes the picture behind the dashboards: the linked stones, the colour halos, or one of your own: a picture (PNG, JPG or GIF, 10 MB at most) or a video (MP4 or WebM, 20 MB at most). For an animated background, prefer a video: it is much smoother than a GIF. The ✕ button deletes a background you sent. Home Assistant only lets administrators send videos and delete files, but an administrator can share backgrounds with the whole home, wall tablet included. Each person has their own, on all their devices.
+![The "My background" card, in front of the linked stones](docs/background.jpg)
+
+The "My background" card changes what you see behind all your dashboards. Each person has their own background, on all their devices.
+
+- **Included with Galets:** the linked stones and the colour halos, both animated.
+- **Your own:** a picture (PNG, JPG or GIF, 10 MB at most) or a video (MP4 or WebM, 20 MB at most). For an animated background, prefer a video, much smoother than a GIF.
+- **For the whole home:** an administrator can share backgrounds with the other accounts, wall tablet included.
+- **Easy to delete:** the ✕ button removes a background you sent.
+
+Home Assistant only lets administrators send videos and delete files. An animated background gives an older tablet a little more work.
 
 ![Stones linked by light, behind the cards](docs/demo-pierres.gif)
 
-The stones and the halos are installed with Galets. You also find them in **Media > Galets**, to put them on a single page. An animated background gives an older tablet a little more work.
-
-With a picture of your own, it can look like this. These two pictures are not included:
+With a background of your own, it can look like this. These two pictures are not included:
 
 ![A bay seen from above, with boats sailing by](docs/demo-baie.gif)
 
 ![A mountain lake in autumn](docs/demo-lac.jpg)
+
+To change the background of a single page, choose the stones or the halos in **Media > Galets**, from the settings of that page.
 
 ## Your devices, sorted for you
 
@@ -73,6 +82,16 @@ Everyone chooses their own alerts, from their own account:
 
 Calendars, bin collection, timers and rooms to keep warm are chosen in the options of the integration.
 
+## When someone rings
+
+![The doorbell window: the picture of the door, and three buttons to answer, listen or close](docs/doorbell.jpg)
+
+The window opens on its own on the screens that are on, with the live camera. It plays a chime, then says "Someone is at the door" in the language of your profile. If you have several doorbells, it shows the right door.
+
+- The volume, the sentence and the voice are set in the "Doorbell window" card.
+- The Android app has no voice of its own: choose a Home Assistant voice engine in the card. Without one, you only hear the chime.
+- To talk to the visitor, you need a camera and a version of Home Assistant that support two-way audio.
+
 ## Installation
 
 Home Assistant 2026.10 or later is required.
@@ -88,9 +107,17 @@ Home Assistant 2026.10 or later is required.
 
 The Galets dashboard is now in your sidebar. The cards are also in "Add card" for your own dashboards. They follow the language of your profile: French, or English for every other language.
 
-## When someone rings
+## All the cards
 
-The "Doorbell window" card stays invisible until someone rings. It then shows the camera in large, plays a chime and says "Someone is at the door", in the language of your profile. The volume and the sentence are set in the card. The Android app has no voice of its own: choose a Home Assistant voice engine in the card, otherwise it only plays the chime.
+Each card is set up in the visual editor of Home Assistant, without YAML.
+
+| For | Cards |
+| --- | --- |
+| The home | Title, Tile, Presence, Next hours, Frame for a camera or another card |
+| Security | Alarm, Sirens, Automatic cameras, Video timeline, Doorbell window |
+| Devices | Automatic sensor list, Needs attention, Battery, Updates |
+| Everyday life | Calendar, Shopping list, Timer, Recycling center, Electricity |
+| Your settings | My notifications, My background |
 
 ## In your automations
 

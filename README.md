@@ -32,17 +32,26 @@ La saison suit la date. Si vous préférez le calme, coupez l'interrupteur « Ef
 
 ## Avec le fond de votre choix
 
-La carte « Mon fond » change l'image derrière les tableaux de bord : les pierres reliées, les halos de couleur, ou un fond à vous : une image (PNG, JPG ou GIF, 10 Mo au maximum) ou une vidéo (MP4 ou WebM, 20 Mo au maximum). Pour un fond animé, préférez la vidéo : elle est bien plus fluide qu'un GIF. Le bouton ✕ supprime un fond que vous avez envoyé. Home Assistant réserve l'envoi de vidéos et la suppression des fichiers aux administrateurs, mais un administrateur peut partager ses fonds avec toute la maison, tablette murale comprise. Chaque personne a la sienne, et la retrouve sur tous ses appareils.
+![La carte « Mon fond », devant les pierres reliées](docs/background-fr.jpg)
+
+La carte « Mon fond » change ce qu'on voit derrière tous les tableaux de bord. Chaque personne a son fond, et le retrouve sur tous ses appareils.
+
+- **Fournis avec Galets :** les pierres reliées et les halos de couleur, tous deux animés.
+- **Le vôtre :** une image (PNG, JPG ou GIF, 10 Mo au maximum) ou une vidéo (MP4 ou WebM, 20 Mo au maximum). Pour un fond animé, préférez la vidéo, bien plus fluide qu'un GIF.
+- **Pour toute la maison :** un administrateur peut partager ses fonds avec les autres comptes, tablette murale comprise.
+- **À supprimer :** le bouton ✕ efface un fond que vous avez envoyé.
+
+Home Assistant réserve aux administrateurs l'envoi de vidéos et la suppression des fichiers. Un fond animé demande un peu plus de travail à une tablette ancienne.
 
 ![Des pierres reliées par de la lumière, derrière les cartes](docs/demo-pierres.gif)
 
-Les pierres et les halos sont installés avec Galets. Vous les trouvez aussi dans **Médias > Galets**, pour les mettre sur une seule page. Un fond animé demande un peu plus de travail à une tablette ancienne.
-
-Avec une image à vous, cela peut donner ceci. Ces deux images ne sont pas fournies :
+Avec un fond à vous, cela peut donner ceci. Ces deux images ne sont pas fournies :
 
 ![Une baie vue du ciel, où passent des bateaux](docs/demo-baie.gif)
 
 ![Un lac de montagne en automne](docs/demo-lac.jpg)
+
+Pour changer le fond d'une seule page, choisissez les pierres ou les halos dans **Médias > Galets**, depuis les réglages de cette page.
 
 ## Vos appareils, déjà triés
 
@@ -73,6 +82,16 @@ Chacun choisit ses alertes, depuis son propre compte :
 
 L'agenda, les poubelles, les minuteurs et les pièces à garder au chaud se choisissent dans les options de l'intégration.
 
+## Quand on sonne
+
+![La fenêtre de sonnette : l'image de la porte, et trois boutons pour répondre, écouter ou fermer](docs/doorbell-fr.jpg)
+
+La fenêtre s'ouvre toute seule sur les écrans allumés, avec la caméra en direct. Elle joue un carillon, puis annonce « Quelqu'un sonne à la porte » dans la langue de votre profil. Si vous avez plusieurs sonnettes, elle montre la bonne porte.
+
+- Le volume, la phrase et la voix se règlent dans la carte « Fenêtre de sonnette ».
+- L'application Android n'a pas de voix à elle : choisissez un moteur vocal de Home Assistant dans la carte. Sans lui, vous entendez seulement le carillon.
+- Pour parler au visiteur, il faut une caméra et une version de Home Assistant qui acceptent l'audio dans les deux sens.
+
 ## Installation
 
 Il faut Home Assistant 2026.10 ou plus récent.
@@ -88,9 +107,17 @@ Il faut Home Assistant 2026.10 ou plus récent.
 
 Le tableau de bord Galets est maintenant dans le menu. Les cartes sont aussi dans « Ajouter une carte » pour vos propres tableaux de bord. Elles suivent la langue de votre profil : français, ou anglais pour toutes les autres langues.
 
-## Quand on sonne
+## Toutes les cartes
 
-La carte « Fenêtre de sonnette » reste invisible jusqu'au coup de sonnette. Elle montre alors la caméra en grand, joue un carillon et annonce « Quelqu'un sonne à la porte », dans la langue de votre profil. Le volume et la phrase se règlent dans la carte. L'application Android n'a pas de voix à elle : choisissez un moteur vocal de Home Assistant dans la carte, sinon elle joue seulement le carillon.
+Chaque carte se règle avec l'éditeur visuel de Home Assistant, sans YAML.
+
+| Pour | Cartes |
+| --- | --- |
+| La maison | Titre, Tuile, Présence, Prochaines heures, Cadre pour une caméra ou une autre carte |
+| La sécurité | Alarme, Sirènes, Caméras automatiques, Chronologie des vidéos, Fenêtre de sonnette |
+| Les appareils | Liste automatique de capteurs, À surveiller, Batterie, Mises à jour |
+| Le quotidien | Agenda, Liste de courses, Minuteur, Déchèterie, Électricité |
+| Vos réglages | Mes notifications, Mon fond |
 
 ## Dans vos automatisations
 
