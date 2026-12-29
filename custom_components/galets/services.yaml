@@ -1,0 +1,20 @@
+notify:
+  fields:
+    alert:
+      required: true
+      example: Sauvegarde en retard
+      selector:
+        text:
+    title:
+      required: true
+      selector:
+        text:
+    message:
+      selector:
+        text:
+          multiline: true
+    data:
+      advanced: true
+      example: "channel: alarm_stream"
+      selector:
+        object:

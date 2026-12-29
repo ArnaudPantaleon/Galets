@@ -1,0 +1,27 @@
+{
+  "entity": {
+    "number": {
+      "battery_threshold": {
+        "default": "mdi:battery-alert"
+      }
+    },
+    "switch": {
+      "seasonal_effects": {
+        "default": "mdi:snowflake"
+      }
+    },
+    "binary_sensor": {
+      "ringing": {
+        "default": "mdi:bell",
+        "state": {
+          "on": "mdi:bell-ring"
+        }
+      }
+    }
+  },
+  "services": {
+    "notify": {
+      "service": "mdi:bell-ring"
+    }
+  }
+}

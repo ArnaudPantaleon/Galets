@@ -1,0 +1,105 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Galets",
+        "description": "Cards and themes are installed together. You can change these choices later.",
+        "data": {
+          "theme": "Default theme",
+          "dashboard": "Create the Galets dashboard"
+        },
+        "data_description": {
+          "theme": "For everyone who has not picked a theme in their profile.",
+          "dashboard": "Added to the sidebar and filled in from your devices."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Galets",
+        "description": "Cards and themes are installed together. You can change these choices later.",
+        "data": {
+          "theme": "Default theme",
+          "dashboard": "Create the Galets dashboard",
+          "alarm": "Alarm",
+          "calendars": "Calendars",
+          "trash_calendar": "Bin collection calendar",
+          "temperature_sensors": "Rooms to keep warm",
+          "cool_sensors": "Cool rooms",
+          "timers": "Timers"
+        },
+        "data_description": {
+          "theme": "For everyone who has not picked a theme in their profile.",
+          "dashboard": "Added to the sidebar and filled in from your devices.",
+          "alarm": "For the empty home reminder. Leave blank if you have only one.",
+          "calendars": "Reminder 1 hour before, and at 19:00 the day before for all-day events.",
+          "trash_calendar": "Reminder at 19:00 the day before.",
+          "temperature_sensors": "Alert under 16 °C for 30 minutes. Do not add outdoor sensors.",
+          "cool_sensors": "Alert under 10 °C instead of 16 °C: hallway, garage.",
+          "timers": "Alert when they finish."
+        }
+      }
+    }
+  },
+  "selector": {
+    "theme": {
+      "options": {
+        "keep": "Keep the current theme",
+        "galets": "Galets",
+        "ocean": "Océan",
+        "ambre": "Ambre",
+        "prune": "Prune",
+        "tourmaline": "Tourmaline"
+      }
+    }
+  },
+  "entity": {
+    "number": {
+      "battery_threshold": {
+        "name": "Low battery threshold"
+      }
+    },
+    "switch": {
+      "seasonal_effects": {
+        "name": "Seasonal effects"
+      }
+    },
+    "binary_sensor": {
+      "ringing": {
+        "name": "Someone is ringing"
+      }
+    }
+  },
+  "issues": {
+    "themes_not_loaded": {
+      "title": "The Galets themes are not loaded",
+      "description": "Home Assistant does not read the themes folder. Add these lines to configuration.yaml, restart, then choose the theme again in the Galets options:\n\n```yaml\nfrontend:\n  themes: !include_dir_merge_named themes\n```"
+    }
+  },
+  "services": {
+    "notify": {
+      "name": "Send a Galets alert",
+      "description": "Sends an alert to everyone who has not turned it off. It then appears in \"Mes notifications\".",
+      "fields": {
+        "alert": {
+          "name": "Alert name",
+          "description": "Shown in the list of alerts."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Title of the notification."
+        },
+        "message": {
+          "name": "Message",
+          "description": "Text of the notification."
+        },
+        "data": {
+          "name": "Data",
+          "description": "Options of the Home Assistant app, such as the channel or the buttons."
+        }
+      }
+    }
+  }
+}

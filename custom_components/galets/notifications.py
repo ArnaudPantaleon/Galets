@@ -1,0 +1,785 @@
+"""Watch the home and send each person the alerts they chose."""
+
+import asyncio
+import logging
+import re
+import secrets
+import unicodedata
+from collections.abc import Callable, Coroutine
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from homeassistant.auth import EVENT_USER_REMOVED
+from homeassistant.auth.permissions.const import POLICY_READ
+from homeassistant.components.mobile_app.const import DOMAIN as MOBILE_APP
+from homeassistant.components.mobile_app.util import get_notify_service
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import (
+    ATTR_DEVICE_CLASS,
+    CONF_WEBHOOK_ID,
+    EVENT_STATE_CHANGED,
+    STATE_HOME,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later, async_track_time_change
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    COLD_LIMIT,
+    CONF_ALARM,
+    CONF_CALENDARS,
+    CONF_COOL_SENSORS,
+    CONF_TEMPERATURE_SENSORS,
+    CONF_TIMERS,
+    CONF_TRASH_CALENDAR,
+    COOL_LIMIT,
+    DASHBOARD_URL,
+    DEFAULT_BATTERY_THRESHOLD,
+    DOMAIN,
+)
+from .messages import text
+from .preferences import Preferences
+
+_LOGGER = logging.getLogger(__name__)
+
+SIGNAL_RING = f"{DOMAIN}_ring"
+
+OPENINGS = {"door", "window", "garage_door", "opening"}
+NOT_A_STATE = {STATE_UNAVAILABLE, STATE_UNKNOWN}
+OPEN_TOO_LONG = 600
+COLD_TOO_LONG = 1800
+EMPTY_FOR = 300
+CALENDAR_PERIOD = 15
+RING_IS_RECENT = timedelta(seconds=30)
+
+URGENT = {"priority": "high", "importance": "high", "ttl": 0}
+VIBRATE = {**URGENT, "vibrationPattern": "100, 400, 200, 400"}
+
+
+def _plain(text: str) -> str:
+    """Lower case without accents."""
+    decomposed = unicodedata.normalize("NFD", text)
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).lower()
+
+
+class Notifier:
+    """The notification engine."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        preferences: Preferences,
+        threshold: Callable[[], float],
+    ) -> None:
+        """Keep what the engine needs."""
+        self.hass = hass
+        self.entry = entry
+        self.preferences = preferences
+        self._threshold = threshold
+        self._options = entry.options
+        self._last: dict[str, str] = {}
+        self._timers: dict[str, CALLBACK_TYPE] = {}
+        self._cold: set[str] = set()
+        self._arm_action: str | None = None
+        self._temperatures = {
+            **dict.fromkeys(
+                self._options.get(CONF_TEMPERATURE_SENSORS, []), COLD_LIMIT
+            ),
+            **dict.fromkeys(self._options.get(CONF_COOL_SENSORS, []), COOL_LIMIT),
+        }
+
+    # --- start and stop ---
+
+    @callback
+    def async_start(self) -> None:
+        """Listen to the home."""
+        for state in self.hass.states.async_all("binary_sensor"):
+            if state.state not in NOT_A_STATE:
+                self._last[state.entity_id] = state.state
+        listen = self.hass.bus.async_listen
+        unload = self.entry.async_on_unload
+        unload(listen(EVENT_STATE_CHANGED, self._on_state, event_filter=self._filter))
+        unload(listen("mobile_app_notification_action", self._on_action))
+        unload(listen(EVENT_USER_REMOVED, self._on_user_removed))
+        if self._options.get(CONF_TIMERS):
+            unload(listen("timer.finished", self._on_timer))
+        track = async_track_time_change
+        unload(track(self.hass, self._batteries, hour=18, minute=7, second=0))
+        if self._options.get(CONF_CALENDARS) or self._options.get(CONF_TRASH_CALENDAR):
+            unload(track(self.hass, self._day_before, hour=19, minute=0, second=0))
+        if self._options.get(CONF_CALENDARS):
+            minutes = range(0, 60, CALENDAR_PERIOD)
+            unload(track(self.hass, self._appointments, minute=list(minutes), second=0))
+        unload(self._cancel_timers)
+        for entity_id in self._temperatures:
+            if state := self.hass.states.get(entity_id):
+                self._temperature(state)
+
+    @callback
+    def _cancel_timers(self) -> None:
+        while self._timers:
+            self._timers.popitem()[1]()
+
+    @callback
+    def _later(self, name: str, delay: float, action: Callable[[], None]) -> None:
+        """Run an action later; the same name replaces the pending one."""
+        self._stop_timer(name)
+
+        @callback
+        def run(_now: datetime) -> None:
+            self._timers.pop(name, None)
+            action()
+
+        self._timers[name] = async_call_later(self.hass, delay, run)
+
+    @callback
+    def _stop_timer(self, name: str) -> None:
+        if cancel := self._timers.pop(name, None):
+            cancel()
+
+    # --- describing the home ---
+
+    @callback
+    def _device(self, entity_id: str) -> dr.DeviceEntry | None:
+        entity = er.async_get(self.hass).async_get(entity_id)
+        if entity and entity.device_id:
+            return dr.async_get(self.hass).async_get(entity.device_id)
+        return None
+
+    @callback
+    def _describe(self, state: State) -> tuple[str, str]:
+        """Return the key and the name, like the cards: the device when there is one."""
+        if device := self._device(state.entity_id):
+            name = device.name_by_user or device.name or state.name
+            return device.id, re.sub(r"\s+\d+$", "", name)
+        return state.entity_id.replace(".", "_"), state.name
+
+    @callback
+    def cameras_of(self, entity_id: str) -> list[str]:
+        """Return the cameras of a motion sensor or doorbell: same device or same name."""
+        found: list[str] = []
+        registry = er.async_get(self.hass)
+        entity = registry.async_get(entity_id)
+        if entity and entity.device_id:
+            found = [
+                e.entity_id
+                for e in er.async_entries_for_device(registry, entity.device_id)
+                if e.domain == "camera"
+            ]
+        base = re.sub(
+            r"_(motion|mouvement|ding|sonnerie|doorbell)$", "", entity_id.split(".")[1]
+        )
+        found += [
+            camera
+            for camera in self.hass.states.async_entity_ids("camera")
+            if camera == f"camera.{base}" or camera.startswith(f"camera.{base}_")
+        ]
+        return list(dict.fromkeys(found))
+
+    @callback
+    def alarm(self) -> State | None:
+        """Return the chosen alarm, or the only one."""
+        if chosen := self._options.get(CONF_ALARM):
+            return self.hass.states.get(chosen)
+        alarms = self.hass.states.async_all("alarm_control_panel")
+        return alarms[0] if len(alarms) == 1 else None
+
+    @callback
+    def available(self) -> dict[str, bool]:
+        """Return which general alerts can happen in this home."""
+        return {
+            "sonnette": any(
+                s.attributes.get(ATTR_DEVICE_CLASS) == "doorbell"
+                for s in self.hass.states.async_all("event")
+            ),
+            "vide": self.alarm() is not None,
+            "batterie": True,
+            "sabotage": True,
+            "froid": bool(self._temperatures),
+            "poubelle": bool(self._options.get(CONF_TRASH_CALENDAR)),
+            "minuteur": bool(self._options.get(CONF_TIMERS)),
+            "rdv": bool(self._options.get(CONF_CALENDARS)),
+        }
+
+    @callback
+    def _t(self, key: str, **values: str) -> str:
+        return text(self.hass.config.language, key, **values)
+
+    # --- sending ---
+
+    async def async_send(
+        self,
+        key: str,
+        title: str,
+        message: str,
+        data: dict[str, Any] | None = None,
+        *,
+        away_key: str | None = None,
+        human_key: str | None = None,
+        words: str = "",
+        entities: tuple[str, ...] = (),
+        page: str | None = "securite",
+    ) -> int:
+        """Send to everyone who wants this alert; return the number of devices."""
+        prefs = self.preferences
+        text = _plain(words)
+        sent: set[str] = set()
+        pushes: list[Coroutine[Any, Any, None]] = []
+        for person in self.hass.states.async_all("person"):
+            user_id = person.attributes.get("user_id")
+            if (
+                not user_id
+                or not prefs.enabled(user_id, "tout")
+                or not prefs.enabled(user_id, key)
+                or (human_key and prefs.enabled(user_id, human_key))
+                or (
+                    away_key
+                    and person.state == STATE_HOME
+                    and prefs.enabled(user_id, away_key)
+                )
+                or (
+                    text
+                    and any(_plain(w) in text for w in prefs.get(user_id)["ignore"])
+                )
+            ):
+                continue
+            user = await self.hass.auth.async_get_user(user_id)
+            if (
+                not user
+                or not user.is_active
+                or not all(
+                    user.permissions.check_entity(e, POLICY_READ) for e in entities
+                )
+            ):
+                continue
+            payload = dict(data or {})
+            if page is not None:
+                payload["url"] = payload["clickAction"] = (
+                    prefs.get(user_id)["page"] or f"/{DASHBOARD_URL}/{page}"
+                )
+            for service in self._services(person):
+                if service not in sent:
+                    sent.add(service)
+                    pushes.append(self._push(service, title, message, payload))
+        await asyncio.gather(*pushes)  # a slow phone does not delay the others
+        return len(pushes)
+
+    @callback
+    def _services(self, person: State) -> list[str]:
+        """Return the notify actions of the person's devices."""
+        services = []
+        registry = er.async_get(self.hass)
+        for tracker in person.attributes.get("device_trackers", []):
+            entity = registry.async_get(tracker)
+            if (
+                not entity
+                or entity.platform != MOBILE_APP
+                or not entity.config_entry_id
+            ):
+                continue
+            entry = self.hass.config_entries.async_get_entry(entity.config_entry_id)
+            if entry and (
+                service := get_notify_service(self.hass, entry.data[CONF_WEBHOOK_ID])
+            ):
+                services.append(service)
+        return services
+
+    async def _push(
+        self, service: str, title: str, message: str, data: dict[str, Any]
+    ) -> None:
+        try:
+            await self.hass.services.async_call(
+                "notify",
+                service,
+                {"title": title, "message": message, "data": data},
+                blocking=True,
+            )
+        except HomeAssistantError as err:
+            _LOGGER.warning("Notification to %s failed: %s", service, err)
+
+    @callback
+    def _task(self, coro: Coroutine[Any, Any, Any], name: str) -> None:
+        """Run in the background, cancelled when the integration is unloaded."""
+        self.entry.async_create_background_task(self.hass, coro, f"galets {name}")
+
+    # --- state changes ---
+
+    @callback
+    def _filter(self, data: EventStateChangedData) -> bool:
+        """Discard at once the changes that cannot matter: most of them."""
+        entity_id = data["entity_id"]
+        return (
+            entity_id.startswith(("binary_sensor.", "event."))
+            or entity_id == "zone.home"
+            or entity_id in self._temperatures
+        )
+
+    @callback
+    def _on_state(self, event: Event[EventStateChangedData]) -> None:
+        state = event.data["new_state"]
+        entity_id = event.data["entity_id"]
+        if state is None:
+            self._last.pop(entity_id, None)
+            self._stop_timer(f"open {entity_id}")
+            return
+        if entity_id == "zone.home":
+            self._presence(state)
+        elif entity_id in self._temperatures:
+            self._temperature(state)
+        elif state.domain == "event":
+            self._doorbell(state)
+        elif state.state not in NOT_A_STATE:
+            # Compared with the last real state: a short disconnection is not an opening.
+            before = self._last.get(entity_id)
+            self._last[entity_id] = state.state
+            if before is not None and before != state.state:
+                self._sensor(state)
+
+    @callback
+    def _sensor(self, state: State) -> None:
+        device_class = state.attributes.get(ATTR_DEVICE_CLASS)
+        if device_class in OPENINGS:
+            self._opening(state)
+        elif device_class == "motion" and state.state == STATE_ON:
+            if cameras := self.cameras_of(state.entity_id):
+                self._task(self._motion(state, cameras), "motion")
+        elif device_class == "tamper" and state.state == STATE_ON:
+            _, name = self._describe(state)
+            self._task(
+                self.async_send(
+                    "sabotage",
+                    self._t("tamper"),
+                    name,
+                    {**VIBRATE, "channel": self._t("channel_security")},
+                    entities=(state.entity_id,),
+                ),
+                "tamper",
+            )
+
+    @callback
+    def _opening(self, state: State) -> None:
+        key, name = self._describe(state)
+        opened = state.state == STATE_ON
+        entity_id = state.entity_id
+
+        def send(kind: str, title: str, message: str) -> None:
+            self._task(
+                self.async_send(
+                    f"ouv.{key}.{kind}",
+                    title,
+                    message,
+                    {
+                        **VIBRATE,
+                        "channel": self._t("channel_openings"),
+                        "tag": f"galets-{kind}-{key}",
+                    },
+                    away_key=f"ouv.{key}.absent" if kind != "10min" else None,
+                    entities=(entity_id,),
+                ),
+                "opening",
+            )
+
+        time = dt_util.now().strftime("%H:%M")
+        if opened:
+            send(
+                "ouvre",
+                self._t("opened_title", name=name),
+                self._t("opened", time=time),
+            )
+            self._later(
+                f"open {entity_id}",
+                OPEN_TOO_LONG,
+                lambda: send(
+                    "10min", self._t("left_open_title", name=name), self._t("left_open")
+                ),
+            )
+        elif state.state == STATE_OFF:
+            self._stop_timer(f"open {entity_id}")
+            send(
+                "ferme",
+                self._t("closed_title", name=name),
+                self._t("closed", time=time),
+            )
+
+    async def _motion(self, state: State, cameras: list[str]) -> None:
+        """Send a picture, then a better one; say so when a person is recognized."""
+        key, name = self._describe(state)
+        sensor = state.entity_id
+        photo = next((c for c in cameras if c.endswith("_snapshot")), cameras[0])
+        live = next((c for c in cameras if not c.endswith("_snapshot")), cameras[0])
+        time = dt_util.now().strftime("%H:%M")
+
+        def person() -> bool | None:
+            """None when this camera cannot tell a person from the rest."""
+            current = self.hass.states.get(sensor)
+            return current.attributes.get("personDetected") if current else None
+
+        async def send(human: bool | None, update: bool) -> None:
+            stamp = f"?t={int(dt_util.utcnow().timestamp())}" if update else ""
+            await self.async_send(
+                f"cam.{key}",
+                self._t("person" if human else "motion", name=name),
+                self._t("detected", time=time),
+                {
+                    **VIBRATE,
+                    "channel": self._t("channel_cameras"),
+                    "tag": f"galets-mouvement-{key}",
+                    "image": f"/api/camera_proxy/{photo}{stamp}",
+                    "clickAction": f"entityId:{photo}",
+                    "url": f"/{DASHBOARD_URL}/securite",
+                    "actions": [
+                        {
+                            "action": "URI",
+                            "title": self._t("live"),
+                            "uri": f"entityId:{live}",
+                        }
+                    ],
+                    **({"alert_once": True} if update else {}),
+                },
+                away_key=f"cam.{key}.absent",
+                human_key=f"cam.{key}.humain" if human is False else None,
+                entities=(sensor, photo),
+                page=None,
+            )
+
+        await self._sleep(2)
+        human = person()
+        await send(human, update=False)
+        if human is False:
+            for _ in range(30):
+                await self._sleep(1)
+                if person():
+                    break
+        else:
+            await self._sleep(8)
+        await send(person(), update=True)
+
+    async def _sleep(self, seconds: float) -> None:
+        """Wait (replaced in the tests)."""
+        await asyncio.sleep(seconds)
+
+    @callback
+    def _doorbell(self, state: State) -> None:
+        if (
+            state.attributes.get(ATTR_DEVICE_CLASS) != "doorbell"
+            or state.attributes.get("event_type") != "ring"
+            or not (when := dt_util.parse_datetime(state.state))
+            or dt_util.utcnow() - when > RING_IS_RECENT  # restored after a restart
+        ):
+            return
+        async_dispatcher_send(self.hass, SIGNAL_RING)
+        _, name = self._describe(state)
+        cameras = self.cameras_of(state.entity_id)
+        live = next((c for c in cameras if not c.endswith("_snapshot")), None)
+        self._task(
+            self.async_send(
+                "sonnette",
+                self._t("ringing"),
+                name,
+                {
+                    **URGENT,
+                    "channel": self._t("channel_doorbell"),
+                    **({"image": f"/api/camera_proxy/{live}"} if live else {}),
+                },
+                entities=(state.entity_id, *([live] if live else [])),
+                page="accueil",
+            ),
+            "doorbell",
+        )
+
+    @callback
+    def _temperature(self, state: State) -> None:
+        entity_id = state.entity_id
+        try:
+            value = float(state.state)
+        except ValueError:
+            return
+        limit = self._temperatures[entity_id]
+        name = f"cold {entity_id}"
+        if value >= limit:
+            self._stop_timer(name)
+            self._cold.discard(entity_id)
+        elif entity_id not in self._cold and name not in self._timers:
+            self._later(name, COLD_TOO_LONG, lambda: self._send_cold(entity_id))
+
+    @callback
+    def _send_cold(self, entity_id: str) -> None:
+        if not (state := self.hass.states.get(entity_id)):
+            return
+        self._cold.add(entity_id)
+        _, name = self._describe(state)
+        unit = state.attributes.get("unit_of_measurement", "")
+        self._task(
+            self.async_send(
+                "froid",
+                self._t("cold"),
+                self._t("cold_value", name=name, value=f"{state.state} {unit}"),
+                {
+                    **VIBRATE,
+                    "channel": self._t("channel_security"),
+                    "tag": f"galets-froid-{entity_id}",
+                },
+                entities=(entity_id,),
+                page="appareils",
+            ),
+            "cold",
+        )
+
+    # --- empty home and alarm ---
+
+    @callback
+    def _presence(self, state: State) -> None:
+        try:
+            people = int(state.state)
+        except ValueError:
+            return
+        if people:
+            self._stop_timer("empty")
+            if self._arm_action:
+                self._arm_action = None
+                self._task(self._clear("galets-vide"), "clear")
+        elif "empty" not in self._timers and not self._arm_action:
+            self._later("empty", EMPTY_FOR, lambda: self._task(self._empty(), "empty"))
+
+    async def _empty(self) -> None:
+        alarm = self.alarm()
+        if not alarm or alarm.state != "disarmed":
+            return
+        data: dict[str, Any] = {
+            **VIBRATE,
+            "channel": self._t("channel_security"),
+            "tag": "galets-vide",
+        }
+        # An unguessable, single-use action: nothing else can arm the alarm.
+        self._arm_action = f"GALETS_ARMER_{secrets.token_hex(16)}"
+        if not (
+            alarm.attributes.get("code_format")
+            and alarm.attributes.get("code_arm_required")
+        ):
+            data["actions"] = [{"action": self._arm_action, "title": self._t("arm")}]
+        await self.async_send(
+            "vide",
+            self._t("empty_title"),
+            self._t("empty"),
+            data,
+            entities=(alarm.entity_id,),
+        )
+
+    async def _clear(self, tag: str) -> None:
+        await self.async_send("vide", "", "clear_notification", {"tag": tag}, page=None)
+
+    async def _on_action(self, event: Event) -> None:
+        action = event.data.get("action")
+        if not self._arm_action or action != self._arm_action:
+            return
+        self._arm_action = None
+        alarm = self.alarm()
+        zone = self.hass.states.get("zone.home")
+        if not alarm or alarm.state != "disarmed" or not zone or zone.state != "0":
+            return
+        message = self._t("arming")
+        try:
+            await self.hass.services.async_call(
+                "alarm_control_panel",
+                "alarm_arm_away",
+                {"entity_id": alarm.entity_id},
+                blocking=True,
+                context=event.context,
+            )
+            for _ in range(20):
+                current = self.hass.states.get(alarm.entity_id)
+                if current and current.state in ("arming", "armed_away"):
+                    break
+                await self._sleep(1)
+            else:
+                message = self._t("not_armed")
+        except HomeAssistantError as err:
+            _LOGGER.warning("The alarm could not be armed: %s", err)
+            message = self._t("not_armed")
+        await self.async_send(
+            "vide",
+            self._t("alarm"),
+            message,
+            {**URGENT, "tag": "galets-vide"},
+            entities=(alarm.entity_id,),
+        )
+
+    # --- at fixed times ---
+
+    async def _batteries(self, _now: datetime) -> None:
+        """Daily summary of the low batteries."""
+        registry = er.async_get(self.hass)
+        threshold = self._threshold()
+        low: dict[str, str] = {}
+        for state in self.hass.states.async_all("sensor"):
+            if state.attributes.get(ATTR_DEVICE_CLASS) != "battery":
+                continue
+            entity = registry.async_get(state.entity_id)
+            if entity and (entity.platform == MOBILE_APP or entity.hidden):
+                continue
+            try:
+                level = float(state.state)
+            except ValueError:
+                continue
+            if level <= threshold:
+                key, name = self._describe(state)
+                low.setdefault(key, f"{name} {level:.0f} %")
+        if low:
+            await self.async_send(
+                "batterie",
+                self._t("batteries"),
+                ", ".join(low.values()),
+                {
+                    **URGENT,
+                    "channel": self._t("channel_security"),
+                    "tag": "galets-piles",
+                },
+                page="accueil",
+            )
+
+    async def _events(
+        self, calendars: list[str], start: datetime, end: datetime
+    ) -> list[tuple[str, dict[str, Any]]]:
+        if not calendars:
+            return []
+        try:
+            response = await self.hass.services.async_call(
+                "calendar",
+                "get_events",
+                {
+                    "entity_id": calendars,
+                    "start_date_time": start.isoformat(),
+                    "end_date_time": end.isoformat(),
+                },
+                blocking=True,
+                return_response=True,
+            )
+        except HomeAssistantError as err:
+            _LOGGER.warning("The calendars could not be read: %s", err)
+            return []
+        return [
+            (calendar, event)
+            for calendar, result in (response or {}).items()
+            for event in result["events"]  # type: ignore[index, call-overload]
+        ]
+
+    async def _appointments(self, now: datetime) -> None:
+        """Plan the reminders due before the next check."""
+        local = dt_util.as_local(now).replace(second=0, microsecond=0)
+        first = local + timedelta(hours=1)
+        last = first + timedelta(minutes=CALENDAR_PERIOD)
+        for calendar, event in await self._events(
+            self._options.get(CONF_CALENDARS, []), first, last
+        ):
+            start = dt_util.parse_datetime(event["start"])
+            if "T" not in event["start"] or not start or not first <= start < last:
+                continue
+            summary = event.get("summary") or self._t("appointment")
+            delay = (start - first).total_seconds()
+            self._later(
+                f"event {calendar} {event['start']} {summary}",
+                max(delay, 0),
+                lambda c=calendar, s=summary, t=start: self._task(
+                    self._remind(
+                        "rdv",
+                        self._t("in_one_hour"),
+                        self._t("at", name=s, time=f"{t:%H:%M}"),
+                        s,
+                        c,
+                    ),
+                    "appointment",
+                ),
+            )
+
+    async def _remind(
+        self, key: str, title: str, message: str, words: str, calendar: str
+    ) -> None:
+        await self.async_send(
+            key,
+            title,
+            message,
+            {**URGENT, "channel": self._t("channel_calendar")},
+            words=words,
+            entities=(calendar,),
+            page="accueil",
+        )
+
+    async def _day_before(self, now: datetime) -> None:
+        """At 19:00, announce the all-day events of tomorrow."""
+        tomorrow: date = dt_util.as_local(now).date() + timedelta(days=1)
+        start = dt_util.start_of_local_day(tomorrow)
+        end = dt_util.start_of_local_day(tomorrow + timedelta(days=1))
+        trash = self._options.get(CONF_TRASH_CALENDAR)
+        calendars = [c for c in self._options.get(CONF_CALENDARS, []) if c != trash]
+        for calendar, event in await self._events(
+            [*calendars, *([trash] if trash else [])], start, end
+        ):
+            # Only what begins tomorrow, not a holiday already under way.
+            if event["start"][:10] != tomorrow.isoformat():
+                continue
+            summary = event.get("summary") or self._t("appointment")
+            if calendar == trash:
+                await self.async_send(
+                    "poubelle",
+                    self._t("trash_title"),
+                    self._t("trash", name=summary),
+                    {
+                        **URGENT,
+                        "channel": self._t("channel_home"),
+                        "tag": "galets-poubelle",
+                    },
+                    entities=(calendar,),
+                    page="accueil",
+                )
+            elif "T" not in event["start"]:
+                await self._remind(
+                    "rdv.veille", self._t("tomorrow"), summary, summary, calendar
+                )
+
+    # --- other events ---
+
+    async def _on_timer(self, event: Event) -> None:
+        entity_id = event.data.get("entity_id")
+        if entity_id not in self._options[CONF_TIMERS]:
+            return
+        state = self.hass.states.get(entity_id)
+        await self.async_send(
+            "minuteur",
+            self._t("timer"),
+            state.name if state else self._t("ready"),
+            {**URGENT, "channel": "alarm_stream", "tag": "galets-minuteur"},
+            entities=(entity_id,),
+            page="accueil",
+        )
+
+    @callback
+    def _on_user_removed(self, event: Event) -> None:
+        self.preferences.remove_user(event.data["user_id"])
+
+
+def battery_threshold(hass: HomeAssistant, entry: ConfigEntry) -> float:
+    """Read the threshold setting."""
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "number", DOMAIN, f"{entry.entry_id}_battery_threshold"
+    )
+    state = hass.states.get(entity_id) if entity_id else None
+    try:
+        return float(state.state) if state else DEFAULT_BATTERY_THRESHOLD
+    except ValueError:
+        return DEFAULT_BATTERY_THRESHOLD

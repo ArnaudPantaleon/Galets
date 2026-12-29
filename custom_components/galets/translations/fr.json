@@ -1,0 +1,105 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Galets",
+        "description": "Les cartes et les thèmes s'installent ensemble. Ces choix restent modifiables ensuite.",
+        "data": {
+          "theme": "Thème par défaut",
+          "dashboard": "Créer le tableau de bord Galets"
+        },
+        "data_description": {
+          "theme": "Pour les personnes qui n'ont pas choisi de thème dans leur profil.",
+          "dashboard": "Ajouté au menu et rempli à partir de vos appareils."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Galets",
+        "description": "Les cartes et les thèmes s'installent ensemble. Ces choix restent modifiables ensuite.",
+        "data": {
+          "theme": "Thème par défaut",
+          "dashboard": "Créer le tableau de bord Galets",
+          "alarm": "Alarme",
+          "calendars": "Agendas",
+          "trash_calendar": "Calendrier des poubelles",
+          "temperature_sensors": "Pièces à garder au chaud",
+          "cool_sensors": "Pièces peu chauffées",
+          "timers": "Minuteurs"
+        },
+        "data_description": {
+          "theme": "Pour les personnes qui n'ont pas choisi de thème dans leur profil.",
+          "dashboard": "Ajouté au menu et rempli à partir de vos appareils.",
+          "alarm": "Pour le rappel « maison vide ». À laisser vide si vous n'en avez qu'une.",
+          "calendars": "Rappel 1 heure avant, et la veille à 19 h pour les journées entières.",
+          "trash_calendar": "Rappel la veille à 19 h.",
+          "temperature_sensors": "Alerte sous 16 °C pendant 30 minutes. N'ajoutez pas de capteur extérieur.",
+          "cool_sensors": "Alerte sous 10 °C au lieu de 16 °C : entrée, garage.",
+          "timers": "Alerte quand ils se terminent."
+        }
+      }
+    }
+  },
+  "selector": {
+    "theme": {
+      "options": {
+        "keep": "Garder le thème actuel",
+        "galets": "Galets",
+        "ocean": "Océan",
+        "ambre": "Ambre",
+        "prune": "Prune",
+        "tourmaline": "Tourmaline"
+      }
+    }
+  },
+  "entity": {
+    "number": {
+      "battery_threshold": {
+        "name": "Seuil des piles faibles"
+      }
+    },
+    "switch": {
+      "seasonal_effects": {
+        "name": "Effets de saison"
+      }
+    },
+    "binary_sensor": {
+      "ringing": {
+        "name": "Quelqu'un sonne"
+      }
+    }
+  },
+  "issues": {
+    "themes_not_loaded": {
+      "title": "Les thèmes Galets ne sont pas chargés",
+      "description": "Home Assistant ne lit pas le dossier des thèmes. Ajoutez ces lignes à configuration.yaml, redémarrez, puis choisissez de nouveau le thème dans les options de Galets :\n\n```yaml\nfrontend:\n  themes: !include_dir_merge_named themes\n```"
+    }
+  },
+  "services": {
+    "notify": {
+      "name": "Envoyer une alerte Galets",
+      "description": "Envoie une alerte à toutes les personnes qui ne l'ont pas coupée. Elle apparaît ensuite dans « Mes notifications ».",
+      "fields": {
+        "alert": {
+          "name": "Nom de l'alerte",
+          "description": "Affiché dans la liste des alertes."
+        },
+        "title": {
+          "name": "Titre",
+          "description": "Titre de la notification."
+        },
+        "message": {
+          "name": "Message",
+          "description": "Texte de la notification."
+        },
+        "data": {
+          "name": "Données",
+          "description": "Options de l'application Home Assistant, par exemple le canal ou les boutons."
+        }
+      }
+    }
+  }
+}

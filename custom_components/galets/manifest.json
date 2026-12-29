@@ -1,0 +1,24 @@
+{
+  "domain": "galets",
+  "name": "Galets",
+  "after_dependencies": [
+    "calendar",
+    "lovelace"
+  ],
+  "codeowners": [
+    "@ArnaudPantaleon"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "mobile_app",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/ArnaudPantaleon/Galets",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/ArnaudPantaleon/Galets/issues",
+  "single_config_entry": true,
+  "version": "0.3.1"
+}
