@@ -5,12 +5,14 @@ import logging
 import re
 import secrets
 import unicodedata
+from collections import Counter
 from collections.abc import Callable, Coroutine
 from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.auth import EVENT_USER_REMOVED
-from homeassistant.auth.permissions.const import POLICY_READ
+from homeassistant.auth.models import User
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components.mobile_app.const import DOMAIN as MOBILE_APP
 from homeassistant.components.mobile_app.util import get_notify_service
 from homeassistant.config_entries import ConfigEntry
@@ -23,6 +25,7 @@ from homeassistant.const import (
     STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
+    UnitOfTemperature,
 )
 from homeassistant.core import (
     CALLBACK_TYPE,
@@ -37,7 +40,9 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_time_change
+from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import (
     COLD_LIMIT,
@@ -77,6 +82,16 @@ def _plain(text: str) -> str:
     return "".join(c for c in decomposed if not unicodedata.combining(c)).lower()
 
 
+def _kind(state: State) -> str | None:
+    """Return the kind of a sensor. Doors and windows are of the same kind."""
+    kind = state.attributes.get(ATTR_DEVICE_CLASS)
+    return "opening" if kind in OPENINGS else kind
+
+
+def _without_number(name: str) -> str:
+    return re.sub(r"\s+\d+$", "", name)
+
+
 def _outside(name: str) -> str:
     """Quote a name that the phone app would obey instead of showing.
 
@@ -85,6 +100,26 @@ def _outside(name: str) -> str:
     """
     order = re.fullmatch(r"\s*(\w+_\w+|tts)\s*", name, re.IGNORECASE)
     return f"« {name.strip()} »" if order else name
+
+
+def _celsius(state: State) -> float | None:
+    """Return a temperature in °C, or None when there is none."""
+    unit = state.attributes.get("unit_of_measurement") or UnitOfTemperature.CELSIUS
+    try:
+        return TemperatureConverter.convert(
+            float(state.state), unit, UnitOfTemperature.CELSIUS
+        )
+    except (ValueError, HomeAssistantError):
+        return None
+
+
+def _start(event: dict[str, Any]) -> datetime | date | None:
+    """Return the start of an event: a local time, or a date for a whole day."""
+    value = str(event.get("start", ""))
+    if "T" not in value and " " not in value:
+        return dt_util.parse_date(value)
+    start = dt_util.parse_datetime(value)
+    return dt_util.as_local(start) if start else None
 
 
 class Notifier:
@@ -107,6 +142,7 @@ class Notifier:
         self._timers: dict[str, CALLBACK_TYPE] = {}
         self._cold: set[str] = set()
         self._arm_action: str | None = None
+        self._rings: dict[str, str] = {}
         self._temperatures = {
             **dict.fromkeys(
                 self._options.get(CONF_TEMPERATURE_SENSORS, []), COLD_LIMIT
@@ -140,6 +176,27 @@ class Notifier:
         for entity_id in self._temperatures:
             if state := self.hass.states.get(entity_id):
                 self._temperature(state)
+        unload(async_at_started(self.hass, self._resume))
+
+    @callback
+    def _resume(self, _hass: HomeAssistant) -> None:
+        """Take up again what a restart or a change of options interrupted."""
+        now = dt_util.utcnow()
+        for state in self.hass.states.async_all("binary_sensor"):
+            if (
+                state.state == STATE_ON
+                and state.attributes.get(ATTR_DEVICE_CLASS) in OPENINGS
+                and not self._hidden(state.entity_id)
+            ):
+                left = OPEN_TOO_LONG - (now - state.last_changed).total_seconds()
+                if left > 0:
+                    self._watch_open(state, left)
+        if zone := self.hass.states.get("zone.home"):
+            self._presence(zone)
+        if self._options.get(CONF_CALENDARS):
+            local = dt_util.now()
+            left_minutes = CALENDAR_PERIOD - local.minute % CALENDAR_PERIOD
+            self._task(self._appointments(local, left_minutes), "appointments")
 
     @callback
     def _cancel_timers(self) -> None:
@@ -173,12 +230,68 @@ class Notifier:
         return None
 
     @callback
-    def _describe(self, state: State) -> tuple[str, str]:
-        """Return the key and the name, like the cards: the device when there is one."""
-        if device := self._device(state.entity_id):
-            name = device.name_by_user or device.name or state.name
-            return device.id, re.sub(r"\s+\d+$", "", name)
-        return state.entity_id.replace(".", "_"), state.name
+    def _hidden(self, entity_id: str) -> bool:
+        entity = er.async_get(self.hass).async_get(entity_id)
+        return bool(entity and entity.hidden)
+
+    @callback
+    def _neighbours(self, domain: str) -> tuple[Counter[Any], Counter[Any]]:
+        """Count the sensors of each device, and the devices of each numbered name."""
+        sensors: Counter[Any] = Counter()
+        names: dict[Any, set[str]] = {}
+        for state in self.hass.states.async_all(domain):
+            kind = _kind(state)
+            if not kind or self._hidden(state.entity_id):
+                continue
+            if device := self._device(state.entity_id):
+                sensors[kind, device.id] += 1
+                name = _without_number(device.name_by_user or device.name or "")
+                names.setdefault((kind, name), set()).add(device.id)
+        return sensors, Counter({key: len(ids) for key, ids in names.items()})
+
+    @callback
+    def _describe(
+        self,
+        state: State,
+        neighbours: tuple[Counter[Any], Counter[Any]] | None = None,
+    ) -> tuple[str, str]:
+        """Return the key and the name of a sensor.
+
+        They are those of the device, which survive a renamed entity, unless the
+        device has several sensors of the same kind: a panel and its zones.
+        """
+        sensors, names = neighbours or self._neighbours(state.domain)
+        device, kind = self._device(state.entity_id), _kind(state)
+        if not device or sensors[kind, device.id] > 1:
+            return state.entity_id.replace(".", "_"), state.name
+        name = device.name_by_user or device.name or state.name
+        short = _without_number(name)
+        # "Window 1" and "Window 2" keep their number, a lonely "Door 2" does not.
+        return device.id, name if names[kind, short] > 1 else short
+
+    @callback
+    def sources(self, user: User) -> dict[str, list[dict[str, str]]]:
+        """Return the openings and the cameras that can alert this user."""
+        openings: dict[str, dict[str, str]] = {}
+        cameras: dict[str, dict[str, str]] = {}
+        neighbours = self._neighbours("binary_sensor")
+        for state in self.hass.states.async_all("binary_sensor"):
+            kind = state.attributes.get(ATTR_DEVICE_CLASS)
+            if (
+                (kind not in OPENINGS and kind != "motion")
+                or self._hidden(state.entity_id)
+                or not user.permissions.check_entity(state.entity_id, POLICY_READ)
+            ):
+                continue
+            if kind == "motion" and not self.cameras_of(state.entity_id):
+                continue
+            key, name = self._describe(state, neighbours)
+            found = cameras if kind == "motion" else openings
+            found.setdefault(key, {"key": key, "name": name, "kind": kind})
+        return {
+            "openings": list(openings.values()),
+            "cameras": list(cameras.values()),
+        }
 
     @callback
     def cameras_of(self, entity_id: str) -> list[str]:
@@ -245,11 +358,13 @@ class Notifier:
         words: str = "",
         entities: tuple[str, ...] = (),
         lines: dict[str, str] | None = None,
+        control: str | None = None,
         page: str | None = "securite",
     ) -> int:
         """Send to everyone who wants this alert; return the number of devices.
 
-        With lines (entity: text), each person gets those they may read.
+        With lines (entity: text), each person gets those they may read. The buttons
+        only go to those who may control the "control" entity.
         """
         prefs = self.preferences
         text = _plain(words)
@@ -291,7 +406,9 @@ class Notifier:
                 if not message:
                     continue
             payload = dict(data or {})
-            if page is not None:
+            if control and not user.permissions.check_entity(control, POLICY_CONTROL):
+                payload.pop("actions", None)
+            if page is not None and not {"url", "clickAction"} & payload.keys():
                 payload["url"] = payload["clickAction"] = (
                     prefs.get(user_id)["page"] or f"/{DASHBOARD_URL}/{page}"
                 )
@@ -375,6 +492,8 @@ class Notifier:
 
     @callback
     def _sensor(self, state: State) -> None:
+        if self._hidden(state.entity_id):
+            return
         device_class = state.attributes.get(ATTR_DEVICE_CLASS)
         if device_class in OPENINGS:
             self._opening(state)
@@ -395,48 +514,46 @@ class Notifier:
             )
 
     @callback
-    def _opening(self, state: State) -> None:
+    def _send_opening(self, state: State, kind: str, title: str, message: str) -> None:
         key, name = self._describe(state)
-        opened = state.state == STATE_ON
-        entity_id = state.entity_id
+        self._task(
+            self.async_send(
+                f"ouv.{key}.{kind}",
+                self._t(title, name=name),
+                message,
+                {
+                    **VIBRATE,
+                    "channel": self._t("channel_openings"),
+                    "tag": f"galets-{kind}-{key}",
+                },
+                away_key=f"ouv.{key}.absent" if kind != "10min" else None,
+                entities=(state.entity_id,),
+            ),
+            "opening",
+        )
 
-        def send(kind: str, title: str, message: str) -> None:
-            self._task(
-                self.async_send(
-                    f"ouv.{key}.{kind}",
-                    title,
-                    message,
-                    {
-                        **VIBRATE,
-                        "channel": self._t("channel_openings"),
-                        "tag": f"galets-{kind}-{key}",
-                    },
-                    away_key=f"ouv.{key}.absent" if kind != "10min" else None,
-                    entities=(entity_id,),
-                ),
-                "opening",
-            )
+    @callback
+    def _watch_open(self, state: State, delay: float) -> None:
+        self._later(
+            f"open {state.entity_id}",
+            delay,
+            lambda: self._send_opening(
+                state, "10min", "left_open_title", self._t("left_open")
+            ),
+        )
 
+    @callback
+    def _opening(self, state: State) -> None:
         time = dt_util.now().strftime("%H:%M")
-        if opened:
-            send(
-                "ouvre",
-                self._t("opened_title", name=name),
-                self._t("opened", time=time),
+        if state.state == STATE_ON:
+            self._send_opening(
+                state, "ouvre", "opened_title", self._t("opened", time=time)
             )
-            self._later(
-                f"open {entity_id}",
-                OPEN_TOO_LONG,
-                lambda: send(
-                    "10min", self._t("left_open_title", name=name), self._t("left_open")
-                ),
-            )
+            self._watch_open(state, OPEN_TOO_LONG)
         elif state.state == STATE_OFF:
-            self._stop_timer(f"open {entity_id}")
-            send(
-                "ferme",
-                self._t("closed_title", name=name),
-                self._t("closed", time=time),
+            self._stop_timer(f"open {state.entity_id}")
+            self._send_opening(
+                state, "ferme", "closed_title", self._t("closed", time=time)
             )
 
     async def _motion(self, state: State, cameras: list[str]) -> None:
@@ -503,12 +620,14 @@ class Notifier:
             or state.attributes.get("event_type") != "ring"
             or not (when := dt_util.parse_datetime(state.state))
             or dt_util.utcnow() - when > RING_IS_RECENT  # restored after a restart
+            or self._rings.get(state.entity_id) == state.state  # only reconnected
         ):
             return
-        async_dispatcher_send(self.hass, SIGNAL_RING)
+        self._rings[state.entity_id] = state.state
         _, name = self._describe(state)
         cameras = self.cameras_of(state.entity_id)
         live = next((c for c in cameras if not c.endswith("_snapshot")), None)
+        async_dispatcher_send(self.hass, SIGNAL_RING, live)
         self._task(
             self.async_send(
                 "sonnette",
@@ -528,9 +647,8 @@ class Notifier:
     @callback
     def _temperature(self, state: State) -> None:
         entity_id = state.entity_id
-        try:
-            value = float(state.state)
-        except ValueError:
+        value = _celsius(state)
+        if value is None:
             return
         limit = self._temperatures[entity_id]
         name = f"cold {entity_id}"
@@ -542,8 +660,9 @@ class Notifier:
 
     @callback
     def _send_cold(self, entity_id: str) -> None:
-        if not (state := self.hass.states.get(entity_id)):
-            return
+        state = self.hass.states.get(entity_id)
+        if not state or _celsius(state) is None:
+            return  # out of reach for now: its next value starts a new wait
         self._cold.add(entity_id)
         _, name = self._describe(state)
         unit = state.attributes.get("unit_of_measurement", "")
@@ -601,6 +720,7 @@ class Notifier:
             self._t("empty"),
             data,
             entities=(alarm.entity_id,),
+            control=alarm.entity_id,
         )
 
     async def _clear(self, tag: str) -> None:
@@ -679,39 +799,39 @@ class Notifier:
     async def _events(
         self, calendars: list[str], start: datetime, end: datetime
     ) -> list[tuple[str, dict[str, Any]]]:
-        if not calendars:
-            return []
-        try:
-            response = await self.hass.services.async_call(
-                "calendar",
-                "get_events",
-                {
-                    "entity_id": calendars,
-                    "start_date_time": start.isoformat(),
-                    "end_date_time": end.isoformat(),
-                },
-                blocking=True,
-                return_response=True,
-            )
-        except HomeAssistantError as err:
-            _LOGGER.warning("The calendars could not be read: %s", err)
-            return []
-        return [
-            (calendar, event)
-            for calendar, result in (response or {}).items()
-            for event in result["events"]  # type: ignore[index, call-overload]
-        ]
+        found: list[tuple[str, dict[str, Any]]] = []
+        for calendar in calendars:  # one by one: a faulty calendar is alone to fail
+            try:
+                response = await self.hass.services.async_call(
+                    "calendar",
+                    "get_events",
+                    {
+                        "entity_id": [calendar],
+                        "start_date_time": start.isoformat(),
+                        "end_date_time": end.isoformat(),
+                    },
+                    blocking=True,
+                    return_response=True,
+                )
+            except Exception as err:  # noqa: BLE001 (any calendar integration)
+                _LOGGER.warning("%s could not be read: %s", calendar, err)
+                continue
+            result: Any = (response or {}).get(calendar) or {}
+            found += [(calendar, event) for event in result.get("events", [])]
+        return found
 
-    async def _appointments(self, now: datetime) -> None:
+    async def _appointments(
+        self, now: datetime, minutes: int = CALENDAR_PERIOD
+    ) -> None:
         """Plan the reminders due before the next check."""
         local = dt_util.as_local(now).replace(second=0, microsecond=0)
         first = local + timedelta(hours=1)
-        last = first + timedelta(minutes=CALENDAR_PERIOD)
+        last = first + timedelta(minutes=minutes)
         for calendar, event in await self._events(
             self._options.get(CONF_CALENDARS, []), first, last
         ):
-            start = dt_util.parse_datetime(event["start"])
-            if "T" not in event["start"] or not start or not first <= start < last:
+            start = _start(event)
+            if not isinstance(start, datetime) or not first <= start < last:
                 continue
             summary = event.get("summary") or self._t("appointment")
             delay = (start - first).total_seconds()
@@ -754,7 +874,9 @@ class Notifier:
             [*calendars, *([trash] if trash else [])], start, end
         ):
             # Only what begins tomorrow, not a holiday already under way.
-            if event["start"][:10] != tomorrow.isoformat():
+            begin = _start(event)
+            timed = isinstance(begin, datetime)
+            if (begin.date() if isinstance(begin, datetime) else begin) != tomorrow:
                 continue
             summary = event.get("summary") or self._t("appointment")
             if calendar == trash:
@@ -770,7 +892,7 @@ class Notifier:
                     entities=(calendar,),
                     page="accueil",
                 )
-            elif "T" not in event["start"]:
+            elif not timed:
                 await self._remind(
                     "rdv.veille",
                     self._t("tomorrow"),

@@ -1,0 +1,127 @@
+/** Carte « Galets » : « Mon fond ». Chaque personne choisit l'image derrière ses tableaux de bord.
+ *  Le choix est gardé par Home Assistant dans son compte, comme le thème : il la suit sur tous ses appareils. */
+import { tr } from "./langue.js";
+const CLE = "galets_fond", TAILLE = 10 * 1024 * 1024 - 2048; /* limite de Home Assistant pour une image */
+const FORMATS = ["image/png", "image/jpeg", "image/gif"]; /* les seuls que Home Assistant accepte */
+const OFFRE = { pierres: tr("Pierres reliées"), halos: tr("Halos de couleur") };
+const IMAGE = /^\/api\/image\/serve\/[0-9a-f]{32}\/original$/;
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+const adresse = (nom) => Object.hasOwn(OFFRE, nom) ? new URL(`./fonds/${nom}.svg`, import.meta.url).href : IMAGE.test(nom) ? new URL(nom, location.origin).href : null;
+
+let choix = {}; /* { image, force } */
+const cartes = new Set(), fonds = new Set();
+const force = () => Math.min(100, Math.max(10, Number(choix.force) || 100));
+
+/* L'élément de Home Assistant qui peint le fond d'une page. Sans choix personnel, on n'y touche pas. */
+const peindre = (fond) => {
+  const url = adresse(String(choix.image ?? ""));
+  if (url) {
+    fond.style.setProperty("background", `center / cover no-repeat url("${url}")`, "important");
+    fond.style.setProperty("opacity", `${force()}%`, "important");
+    fond.toggleAttribute("fixed-background", true);
+    fond.galets = true;
+  } else if (fond.galets) {
+    fond.galets = false;
+    fond.style.removeProperty("background");
+    fond.style.removeProperty("opacity");
+    fond._applyTheme?.();
+  }
+};
+customElements.whenDefined("hui-view-background").then((Fond) => {
+  const avant = Fond.prototype.willUpdate;
+  Fond.prototype.willUpdate = function (c) {
+    avant?.call(this, c);
+    for (const f of fonds) if (!f.isConnected) fonds.delete(f);
+    fonds.add(this);
+    peindre(this);
+  };
+});
+
+const ecouter = async () => {
+  const hass = document.querySelector("home-assistant")?.hass;
+  if (!hass?.connection) return setTimeout(ecouter, 500);
+  try {
+    await hass.connection.subscribeMessage((m) => {
+      choix = m.value && typeof m.value === "object" ? m.value : {};
+      fonds.forEach(peindre);
+      cartes.forEach((c) => c.dessiner());
+    }, { type: "frontend/subscribe_user_data", key: CLE });
+  } catch (e) { console.warn("Galets", e); }
+};
+ecouter();
+
+const CSS = `
+  :host{display:block;font-family:Montserrat,var(--paper-font-body1_-_font-family,sans-serif);color:#fff}
+  ha-card{display:block;padding:14px;color:#fff;border-radius:30px 18px 28px 20px;
+    background:linear-gradient(155deg,rgba(28,28,36,.6),rgba(20,20,28,.45));
+    backdrop-filter:blur(16px) saturate(145%);-webkit-backdrop-filter:blur(16px) saturate(145%);
+    border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px rgba(0,0,0,.26)}
+  b{display:block;font-size:14px;margin:0 4px 10px}
+  .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+  button{font:inherit;font-size:12px;font-weight:700;color:#fff;cursor:pointer;height:84px;padding:0 0 8px;border:0;display:flex;align-items:flex-end;justify-content:center;
+    border-radius:26px 16px 24px 18px;background:rgba(0,0,0,.35) center/cover;text-shadow:0 1px 4px #000,0 0 2px #000;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+  button[aria-pressed="true"]{box-shadow:inset 0 0 0 3px #fff}
+  button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  label{display:flex;align-items:center;gap:12px;margin:14px 4px 0;font-size:12px;font-weight:700}
+  input[type=range]{flex:1;min-width:0;height:32px;accent-color:#8fd1b4}
+  p{margin:10px 4px 0;font-size:12px;line-height:1.4}[hidden]{display:none!important}`;
+
+class GaletsFond extends HTMLElement {
+  static getStubConfig() { return {}; }
+  setConfig(config) { this.config = config; }
+  getCardSize() { return 3; }
+  getGridOptions() { return { columns: "full", rows: "auto" }; }
+  set hass(hass) { this._hass = hass; if (!this.shadowRoot) this.construire(); }
+  connectedCallback() { cartes.add(this); this.dessiner(); }
+  disconnectedCallback() { cartes.delete(this); }
+  garder(changement) {
+    return this._hass.callWS({ type: "frontend/set_user_data", key: CLE, value: { ...choix, ...changement } })
+      .catch((e) => { console.warn("Galets", e); this.dire(tr("Le choix n’a pas pu être enregistré.")); });
+  }
+  dire(texte) { this.message.textContent = texte; this.message.hidden = !texte; }
+  async envoyer(fichier) {
+    if (!fichier) return;
+    if (!FORMATS.includes(fichier.type)) return this.dire(tr("Il faut une image PNG, JPG ou GIF."));
+    if (fichier.size > TAILLE) return this.dire(tr("Cette image est trop lourde : 10 Mo au maximum."));
+    this.dire(tr("Envoi de l’image…"));
+    try {
+      const corps = new FormData();
+      corps.append("file", fichier);
+      const r = await this._hass.fetchWithAuth("/api/image/upload", { method: "POST", body: corps });
+      if (!r.ok) throw new Error(r.status);
+      const image = `/api/image/serve/${(await r.json()).id}/original`;
+      this.dire("");
+      await this.garder({ image, mienne: image });
+    } catch (e) { console.warn("Galets", e); this.dire(tr("Home Assistant a refusé cette image.")); }
+  }
+  construire() {
+    const root = this.attachShadow({ mode: "open" }), carte = el("ha-card"), grille = el("div", "g");
+    const fichier = el("input"); fichier.type = "file"; fichier.accept = FORMATS.join(); fichier.hidden = true;
+    fichier.onchange = () => { this.envoyer(fichier.files[0]); fichier.value = ""; };
+    const bouton = (texte, faire) => { const b = el("button", "", texte); b.type = "button"; b.onclick = faire; grille.append(b); return b; };
+    this.boutons = [["", bouton(tr("Celui de la page"), () => this.garder({ image: "" }))],
+      ...Object.entries(OFFRE).map(([nom, texte]) => { const b = bouton(texte, () => this.garder({ image: nom })); b.style.backgroundImage = `url("${adresse(nom)}")`; return [nom, b]; })];
+    this.mienne = bouton(tr("Mon image"), () => this.garder({ image: choix.mienne }));
+    bouton(tr("Choisir une image…"), () => fichier.click());
+    this.reglage = el("label", "", tr("Intensité"));
+    this.curseur = el("input"); Object.assign(this.curseur, { type: "range", min: 10, max: 100, step: 5 });
+    this.curseur.onchange = () => this.garder({ force: Number(this.curseur.value) });
+    this.reglage.append(this.curseur);
+    this.message = el("p"); this.message.hidden = true; this.message.setAttribute("role", "status");
+    carte.append(el("b", "", tr("Mon fond")), grille, this.reglage, this.message, fichier);
+    root.append(el("style", "", CSS), carte);
+    (window.galetsSurfaces ??= new Set()).add(this);
+    this.dessiner();
+  }
+  dessiner() {
+    if (!this.shadowRoot) return;
+    const image = choix.image ?? "", mienne = adresse(String(choix.mienne ?? ""));
+    for (const [nom, b] of this.boutons) b.setAttribute("aria-pressed", String(nom === image));
+    this.mienne.hidden = !mienne;
+    this.mienne.style.backgroundImage = mienne ? `url("${mienne}")` : "";
+    this.mienne.setAttribute("aria-pressed", String(!!image && image === choix.mienne));
+    this.reglage.hidden = !adresse(String(image));
+    this.curseur.value = force();
+  }
+}
+if (!customElements.get("galets-fond")) customElements.define("galets-fond", GaletsFond);

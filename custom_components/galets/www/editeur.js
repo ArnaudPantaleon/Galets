@@ -34,6 +34,7 @@ import { tr } from "./langue.js";
     "galets-presence-auto": { nom: tr("Présence"), champs: [personnes("exclure", tr("Personnes à masquer"))] },
     "galets-mises-a-jour": { nom: tr("Mises à jour"), champs: [exclure] },
     "galets-notifs": { nom: tr("Mes notifications"), champs: [choix("partie", tr("Partie"), [["general", tr("Général")], ["cameras", tr("Caméras")], ["securite", tr("Sécurité")], ["portes", tr("Portes")], ["agenda", tr("Agenda")]]), personnes("masquer", tr("Comptes à masquer"))], base: { partie: "general" } },
+    "galets-fond": { nom: tr("Mon fond"), champs: [] },
     "galets-minuteur": { nom: tr("Minuteur"), champs: [ent("entity", tr("Minuteur"), "timer"), txt("name", tr("Nom")), ent("oeuf", tr("Cuisson des œufs (liste : aucun, coque, mollet, dur, poche)"), "input_select")], stub: (h) => ({ entity: premier(h, "timer") }) },
     "galets-decheterie": { nom: tr("Déchèterie"), champs: [txt("nom", tr("Nom")), txt("ete_matin", tr("Été, matin (09:30-12:30)")), txt("ete_apresmidi", tr("Été, après-midi")),
         txt("hiver_matin", tr("Hiver, matin")), txt("hiver_apresmidi", tr("Hiver, après-midi")), nb("debut_ete", tr("Premier mois d’été (1-12)"), 1, 12), nb("fin_ete", tr("Dernier mois d’été (1-12)"), 1, 12),

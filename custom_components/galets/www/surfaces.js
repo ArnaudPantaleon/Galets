@@ -2,15 +2,16 @@
    Références faibles : une carte retirée de la page peut être libérée de la mémoire. */
 class Surfaces {
   #liens = new Map();
+  #cles = new WeakMap();
   #n = 0;
   add(carte) {
-    for (const vue of this) if (vue === carte) return this;
-    this.#liens.set(this.#n++, new WeakRef(carte));
+    if (this.#liens.has(this.#cles.get(carte))) return this;
+    this.#cles.set(carte, ++this.#n);
+    this.#liens.set(this.#n, new WeakRef(carte));
     return this;
   }
   delete(carte) {
-    for (const [k, lien] of this.#liens) if (lien.deref() === carte) return this.#liens.delete(k);
-    return false;
+    return this.#liens.delete(this.#cles.get(carte));
   }
   *[Symbol.iterator]() {
     for (const [k, lien] of this.#liens) {

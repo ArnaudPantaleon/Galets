@@ -41,6 +41,11 @@ class GaletsData:
 type GaletsConfigEntry = ConfigEntry[GaletsData]
 
 
+def background_url(hass: HomeAssistant, name: str) -> str:
+    """Return the address of a background shipped with the cards."""
+    return f"{hass.data[DOMAIN].rpartition('/')[0]}/fonds/{name}.svg"
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Serve the bundled cards. The version in the path makes every update a new URL."""
     integration = await async_get_integration(hass, DOMAIN)

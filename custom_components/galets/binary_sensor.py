@@ -47,8 +47,9 @@ class Ringing(GaletsEntity, BinarySensorEntity):
             self._cancel = None
 
     @callback
-    def _ring(self) -> None:
+    def _ring(self, camera: str | None) -> None:
         self._stop()
+        self._attr_extra_state_attributes = {"camera": camera}
         self._cancel = async_call_later(self.hass, RING_DURATION, self._end)
         self._attr_is_on = True
         self.async_write_ha_state()

@@ -254,7 +254,7 @@ async def test_languages(hass, home):
     for key, french in FRENCH.items():
         assert set(re.findall(r"{\w+}", french)) == set(re.findall(r"{\w+}", ENGLISH[key])), key
     source = (Path(__file__).parents[1] / "custom_components/galets/notifications.py").read_text()
-    used = set(re.findall(r'_t\(\s*"(\w+)"', source)) | {"motion"}
+    used = set(re.findall(r'_t\(\s*"(\w+)"', source)) | {"motion", "opened_title", "closed_title", "left_open_title"}
     assert used == FRENCH.keys()
     hass.config.language = "de"
     await launch(home)

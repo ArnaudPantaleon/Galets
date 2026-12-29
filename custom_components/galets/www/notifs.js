@@ -9,11 +9,15 @@ const icon = (nom) => { const n = el("ha-icon"); n.setAttribute("icon", nom); re
 const simple = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
 /* valeur d'un choix que personne n'a changé : la même règle que dans preferences.py */
-const parDefaut = (cle) => !/\.(absent|humain)$/.test(cle);
+const parDefaut = (cle) => !/^(cam|ouv)\..+\.(absent|humain)$/.test(cle);
 
 /* un seul abonnement pour toutes les cartes de la page */
 const quitter = () => { ETAT.arret?.then((stop) => stop?.()).catch(() => {}); ETAT.arret = null; ETAT.prefs = null; };
 const abonner = (hass) => {
+  /* un appareil ajouté, renommé ou arrivé après le démarrage : on redemande la liste, sans effacer l'affichage */
+  const maison = [hass.entities, hass.devices, Object.keys(hass.states).length];
+  if (ETAT.maison?.some((v, i) => v !== maison[i])) { ETAT.arret?.then((stop) => stop?.()).catch(() => {}); ETAT.arret = null; }
+  ETAT.maison = maison;
   if (ETAT.arret || Date.now() - ETAT.essai < 5000) return;
   if (!ETAT.ecoute) { ETAT.ecoute = true; hass.connection.addEventListener("ready", () => { ETAT.arret = null; ETAT.essai = 0; }); }
   const demande = ETAT.arret = hass.connection.subscribeMessage((m) => { if (ETAT.arret === demande) { ETAT.prefs = m; rafraichir(); } },
@@ -21,44 +25,23 @@ const abonner = (hass) => {
   demande.catch(() => { if (ETAT.arret === demande) { ETAT.arret = null; ETAT.essai = Date.now(); } });
 };
 
-/* caméras et ouvertures trouvées seules : la clé est l'identifiant de l'appareil (un renommage ne perd rien) */
+/* caméras et ouvertures : la liste vient de l'intégration, donc exactement ce qui peut alerter cette personne */
 const PALETTE = ["#C2410C", "#1D4ED8", "#3F7D20", "#6D28D9", "#0F766E", "#B45309", "#0369A1", "#BE123C"];
-const appareils = (hass, garde, ic) => {
-  const vus = new Map();
-  for (const [id, e] of Object.entries(hass.entities ?? {})) {
-    const st = hass.states[id];
-    if (!st || e.hidden || !garde(id.split(".")[0], st.attributes.device_class)) continue;
-    const d = hass.devices[e.device_id];
-    const label = (d?.name_by_user || d?.name || st.attributes.friendly_name || id).replace(/\s+\d+$/, "");
-    const cle = e.device_id || id.replace(".", "_");
-    if (!vus.has(cle)) vus.set(cle, { id: cle, label, icon: ic(st.attributes.device_class) });
-  }
-  return [...vus.values()].sort((a, b) => a.label.localeCompare(b.label, LIEU)).map((r, i) => ({ ...r, accent: PALETTE[i % PALETTE.length] }));
-};
-/* une ligne par détecteur de mouvement qui a une caméra (même appareil, ou même début d'identifiant) */
-const trouverCameras = (hass) => {
-  const cameras = Object.keys(hass.states).filter((id) => id.startsWith("camera."));
-  return appareils(hass, (d, c) => d === "binary_sensor" && c === "motion", () => "mdi:cctv").filter((r) =>
-    Object.entries(hass.entities).some(([id, e]) => {
-      if (e.device_id !== r.id || hass.states[id]?.attributes.device_class !== "motion") return false;
-      const base = `camera.${id.split(".")[1].replace(/_(motion|mouvement)$/, "")}`;
-      return cameras.some((c) => c === base || c.startsWith(`${base}_`) || hass.entities[c]?.device_id === r.id);
-    }));
-};
-const trouverPortes = (hass) => appareils(hass, (d, c) => d === "binary_sensor" && ["door", "window", "garage_door", "opening"].includes(c),
-  (c) => (c === "window" ? "mdi:window-closed-variant" : c === "garage_door" ? "mdi:garage" : "mdi:door"));
+const IMAGES = { motion: "mdi:cctv", window: "mdi:window-closed-variant", garage_door: "mdi:garage" };
+const trouver = (liste) => (liste ?? []).map((r) => ({ id: r.key, label: r.name, icon: IMAGES[r.kind] ?? "mdi:door" }))
+  .sort((a, b) => a.label.localeCompare(b.label, LIEU)).map((r, i) => ({ ...r, accent: PALETTE[i % PALETTE.length] }));
 const ALERTES = [
   ["sonnette", tr("Sonnette"), "mdi:bell-ring"], ["vide", tr("Maison vide, alarme non armée"), "mdi:home-alert"],
   ["batterie", tr("Piles faibles (à 18 h)"), "mdi:battery-alert"], ["sabotage", tr("Sabotage d’un capteur"), "mdi:alert-octagon"],
   ["froid", tr("Pièce froide"), "mdi:snowflake-alert"], ["poubelle", tr("Poubelle, la veille à 19 h"), "mdi:trash-can"],
   ["minuteur", tr("Minuteur terminé"), "mdi:timer-alert-outline"]];
 
-const tableau = (config, hass) => {
+const tableau = (config) => {
   const rangees = (liste, cles) => liste.map((r) => ({ ...r, cles: cles(r.id) }));
   if (config.partie === "cameras") return { titre: tr("Mouvements"), colonnes: [[tr("Mouvement"), "mdi:motion-sensor"], [tr("Si absent"), "mdi:home-export-outline"], [tr("Si humain"), "mdi:account-eye"]],
-    rangees: rangees(config.cameras ?? trouverCameras(hass), (id) => [`cam.${id}`, `cam.${id}.absent`, `cam.${id}.humain`]) };
+    rangees: rangees(config.cameras ?? trouver(ETAT.prefs?.cameras), (id) => [`cam.${id}`, `cam.${id}.absent`, `cam.${id}.humain`]) };
   if (config.partie === "portes") return { titre: tr("Ouvertures"), colonnes: [[tr("Ouvre"), "mdi:door-open"], [tr("Ferme"), "mdi:door-closed"], [tr("Si absent"), "mdi:home-export-outline"], [tr("10 min"), "mdi:timer-alert-outline"]],
-    rangees: rangees(config.portes ?? trouverPortes(hass), (id) => [`ouv.${id}.ouvre`, `ouv.${id}.ferme`, `ouv.${id}.absent`, `ouv.${id}.10min`]) };
+    rangees: rangees(config.portes ?? trouver(ETAT.prefs?.openings), (id) => [`ouv.${id}.ouvre`, `ouv.${id}.ferme`, `ouv.${id}.absent`, `ouv.${id}.10min`]) };
   if (config.partie === "agenda") return { titre: tr("Mes rendez-vous"), colonnes: [[tr("Alerte"), "mdi:bell"]], rangees: [
     { label: tr("1 heure avant"), icon: "mdi:clock-alert-outline", accent: "#6D28D9", cles: ["rdv"] },
     { label: tr("Journée entière : la veille à 19 h"), icon: "mdi:calendar-today", accent: "#6D28D9", cles: ["rdv.veille"] }] };
@@ -112,20 +95,8 @@ class GaletsNotifs extends HTMLElement {
     this._hass = hass;
     abonner(hass);
     const gens = Object.keys(hass.states).filter((id) => id.startsWith("person.")).map((id) => `${id}${hass.states[id].attributes.device_trackers}`).join() + hass.user.id;
-    /* les registres ne changent presque jamais : inutile de rechercher les appareils à chaque mise à jour */
-    if (hass.entities !== this.ent || hass.devices !== this.dev) {
-      this.ent = hass.entities; this.dev = hass.devices;
-      const liste = this.config.partie === "cameras" ? trouverCameras(hass) : this.config.partie === "portes" ? trouverPortes(hass) : [];
-      this.verifier(liste.map((r) => r.id + r.label).join());
-    }
+    if (!this.shadowRoot) this.construire();
     if (gens !== this.gens) { this.gens = gens; this.dessiner(); }
-  }
-  verifier(trouves) {
-    if (this.shadowRoot && trouves === this.trouves) return;
-    this.trouves = trouves;
-    this.shadowRoot?.replaceChildren();
-    this.construire();
-    this.gens = null;
   }
   envoyer(changement) {
     this._hass.callWS({ type: "galets/notifications/set", ...(ETAT.choisi ? { user_id: ETAT.choisi } : {}), ...changement })
@@ -140,7 +111,7 @@ class GaletsNotifs extends HTMLElement {
   }
   construire() {
     const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
-    const t = tableau(this.config, this._hass);
+    const t = tableau(this.config);
     const carte = el("ha-card");
     carte.style.setProperty("--n", t.colonnes.length);
     if (this.config.partie === "general") { this.choix = el("div", "qui"); carte.append(this.choix);
@@ -174,7 +145,7 @@ class GaletsNotifs extends HTMLElement {
       carte.append(ligne);
     }
     const vide = { cameras: tr("Aucune caméra avec détecteur de mouvement"), portes: tr("Aucun capteur d’ouverture") }[this.config.partie];
-    if (vide && !t.rangees.length) carte.append(el("div", "rien", vide));
+    if (vide && ETAT.prefs && !t.rangees.length) carte.append(el("div", "rien", vide));
     if (this.config.partie === "agenda") {
       this.puces = el("div", "puces");
       const champ = el("input");
@@ -203,8 +174,9 @@ class GaletsNotifs extends HTMLElement {
   mots() { return ETAT.prefs?.ignore ?? []; }
   dessiner() {
     if (!this._hass || !this.shadowRoot) return;
-    if (this.config.partie === "securite") {
-      const lignes = JSON.stringify([ETAT.prefs?.available, ETAT.prefs?.custom]);
+    const p = ETAT.prefs, suivi = { securite: [p?.available, p?.custom], cameras: p?.cameras, portes: p?.openings }[this.config.partie];
+    if (p && suivi) {
+      const lignes = JSON.stringify(suivi);
       if (lignes !== this.lignes) { this.lignes = lignes; this.shadowRoot.replaceChildren(); this.construire(); }
     }
     const mobile = this.mobile();

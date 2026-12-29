@@ -3,6 +3,7 @@
 from typing import Any
 
 import probatio
+from homeassistant.auth.models import User
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
@@ -45,14 +46,16 @@ async def _target(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
-) -> str:
+) -> User:
     """Return the user concerned. Only an administrator may name someone else."""
     user_id: str = msg.get("user_id", connection.user.id)
-    if user_id != connection.user.id and (
-        not connection.user.is_admin or not await hass.auth.async_get_user(user_id)
+    if user_id == connection.user.id:
+        return connection.user
+    if not connection.user.is_admin or not (
+        user := await hass.auth.async_get_user(user_id)
     ):
         raise Unauthorized
-    return user_id
+    return user
 
 
 @websocket_api.websocket_command(
@@ -65,18 +68,19 @@ async def ws_subscribe(
     msg: dict[str, Any],
 ) -> None:
     """Send the choices of a user, then every change."""
-    user_id = await _target(hass, connection, msg)
+    user = await _target(hass, connection, msg)
 
     @callback
     def send(changed: str | None = None) -> None:
-        if changed not in (None, user_id) or not (notifier := _notifier(hass)):
+        if changed not in (None, user.id) or not (notifier := _notifier(hass)):
             return
         connection.send_event(
             msg["id"],
             {
-                **notifier.preferences.get(user_id),
+                **notifier.preferences.get(user.id),
                 "custom": notifier.preferences.custom,
                 "available": notifier.available(),
+                **notifier.sources(user),
             },
         )
 
@@ -116,7 +120,7 @@ async def ws_set(
     msg: dict[str, Any],
 ) -> None:
     """Change one choice, the ignored words or the page."""
-    user_id = await _target(hass, connection, msg)
+    user_id = (await _target(hass, connection, msg)).id
     if not (notifier := _notifier(hass)):
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Not loaded")
         return

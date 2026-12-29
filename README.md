@@ -15,8 +15,8 @@ Chaque carte a les courbes irrégulières d'un galet poli par l'eau.
 - **Une seule installation.** Pas de cartes à chercher une par une, pas de ressource à déclarer, pas de YAML à écrire.
 - **Il se remplit tout seul.** Portes, caméras, piles, prises, lumières et températures apparaissent d'elles-mêmes, y compris celles que vous ajoutez plus tard.
 - **Il range vos courses.** Chaque article de la liste va dans son rayon : fruits et légumes, frais, épicerie… Vous pouvez ajouter vos propres mots.
-- **Il est vivant.** La neige se pose sur les cartes en hiver, puis viennent les pétales, les pissenlits et les feuilles mortes. Un interrupteur coupe tout.
-- **Il reste chez vous.** Aucun suivi, aucune police externe, aucun compte.
+- **Il est vivant.** La neige se pose sur les cartes en hiver, puis viennent les pétales, les pissenlits et les feuilles mortes. Un interrupteur coupe ces effets.
+- **Il respecte votre vie privée.** Aucun suivi, aucune police externe, aucun compte.
 
 ## Cinq thèmes
 
@@ -30,13 +30,15 @@ La saison suit la date. Si vous préférez le calme, coupez l'interrupteur « Ef
 
 ![La même page, effets de saison désactivés](docs/effects-off-fr.jpg)
 
-## Avec un fond animé
+## Avec le fond de votre choix
 
-Les thèmes laissent voir l'image que vous placez derrière. Ces fonds ne sont pas installés avec Galets.
+La carte « Mon fond » change l'image derrière les tableaux de bord : les pierres reliées, les halos de couleur, ou une image à vous (PNG, JPG ou GIF, 10 Mo au maximum). Chaque personne a la sienne, et la retrouve sur tous ses appareils.
 
 ![Des pierres reliées par de la lumière, derrière les cartes](docs/demo-pierres.gif)
 
-Deux fonds originaux sont à télécharger ici : les pierres reliées, en [SVG](docs/fond-pierres.svg) ou en [GIF](docs/fond-pierres.gif), et les [halos de couleur](docs/fond-anime.gif).
+Les pierres et les halos sont installés avec Galets. Vous les trouvez aussi dans **Médias > Galets**, pour les mettre sur une seule page. Un fond animé demande un peu plus de travail à une tablette ancienne.
+
+Avec une image à vous, cela peut donner ceci. Ces deux images ne sont pas fournies :
 
 ![Une baie vue du ciel, où passent des bateaux](docs/demo-baie.gif)
 
@@ -86,6 +88,10 @@ Il faut Home Assistant 2026.10 ou plus récent.
 
 Le tableau de bord Galets est maintenant dans le menu. Les cartes sont aussi dans « Ajouter une carte » pour vos propres tableaux de bord. Elles suivent la langue de votre profil : français, ou anglais pour toutes les autres langues.
 
+## Quand on sonne
+
+La carte « Fenêtre de sonnette » reste invisible jusqu'au coup de sonnette. Elle montre alors la caméra en grand, joue un carillon et annonce « Quelqu'un sonne à la porte », dans la langue de votre profil. Le volume et la phrase se règlent dans la carte. L'application Android n'a pas de voix à elle : choisissez un moteur vocal de Home Assistant dans la carte, sinon elle joue seulement le carillon.
+
 ## Dans vos automatisations
 
 Envoyez vos propres alertes. Elles rejoignent la liste, et chacun peut les couper :
@@ -100,10 +106,14 @@ data:
 
 Le seuil des piles faibles, les effets de saison et « Quelqu'un sonne » sont des entités ordinaires : vos automatisations peuvent aussi s'en servir.
 
+Home Assistant réserve `galets.notify` aux administrateurs et aux automatisations. Un script lancé par une personne qui n'est pas administrateur ne peut pas l'appeler. Tout le monde voit le nom de vos alertes : n'y mettez rien de confidentiel.
+
 ## Vie privée et sécurité
 
-- Tout est servi par votre Home Assistant, police comprise.
-- Une seule fonction contacte l'extérieur, et elle est désactivée par défaut : « Températures extérieures », dans la carte d'électricité détaillée, envoie la position de la maison, arrondie à deux décimales, à [Open-Meteo](https://open-meteo.com/).
+- Les cartes, la police et les fonds sont servis par votre Home Assistant.
+- Les notifications passent par l'application Home Assistant. Hors de chez vous, leur titre et leur texte transitent donc par les serveurs de Nabu Casa et de Google ou d'Apple, comme toute notification de Home Assistant. Vous pouvez les couper dans « Mes notifications ».
+- Si vous choisissez un moteur vocal en ligne pour la sonnette, il reçoit la phrase à dire, et rien d'autre.
+- « Températures extérieures », dans la carte d'électricité détaillée, est désactivé par défaut. Il envoie la position de la maison, arrondie à deux décimales, à [Open-Meteo](https://open-meteo.com/).
 - Chacun ne peut lire et changer que ses propres choix, sauf les administrateurs. Personne ne reçoit d'alerte sur un appareil qu'il n'a pas le droit de voir.
 
 Vous avez trouvé un problème de sécurité ? [Signalez-le en privé](https://github.com/ArnaudPantaleon/Galets/security/advisories/new) plutôt que dans une « issue » publique.
@@ -115,7 +125,7 @@ Vous avez trouvé un problème de sécurité ? [Signalez-le en privé](https://g
 
 ## Suppression
 
-Supprimez l'intégration, puis désinstallez Galets depuis le Marketplace. Les cartes, le tableau de bord, les choix de notifications et le fichier `themes/galets_integration.yaml` partent avec. Vos autres thèmes ne sont pas touchés.
+Supprimez l'intégration, puis désinstallez Galets depuis le Marketplace. Les cartes, le tableau de bord, les choix de notifications et le fichier `themes/galets_integration.yaml` partent avec. Vos autres thèmes ne sont pas touchés. Les images que vous avez envoyées restent dans Home Assistant.
 
 ## Licence
 

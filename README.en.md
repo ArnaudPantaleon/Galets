@@ -15,8 +15,8 @@
 - **One installation.** No separate cards to hunt down, no resources to declare, no YAML to write.
 - **It fills itself in.** Doors, cameras, batteries, plugs, lights and temperatures appear on their own, including those you add later.
 - **It sorts your shopping.** Each item of the list goes to its aisle: fruit and vegetables, chilled, groceries… You can add your own words.
-- **It is alive.** Snow settles on your cards in winter, then come petals, dandelion seeds and falling leaves. One switch turns it off.
-- **It stays at home.** No tracking, no external fonts, no account.
+- **It is alive.** Snow settles on your cards in winter, then come petals, dandelion seeds and falling leaves. One switch turns these effects off.
+- **It respects your privacy.** No tracking, no external fonts, no account.
 
 ## Five themes
 
@@ -30,13 +30,15 @@ The season follows the date. If you prefer it calm, turn off the "Seasonal effec
 
 ![The same page with seasonal effects turned off](docs/effects-off.jpg)
 
-## With an animated background
+## With the background you like
 
-The themes let the picture you put behind them show through. These backgrounds are not installed with Galets.
+The "My background" card changes the picture behind the dashboards: the linked stones, the colour halos, or a picture of your own (PNG, JPG or GIF, 10 MB at most). Each person has their own, on all their devices.
 
 ![Stones linked by light, behind the cards](docs/demo-pierres.gif)
 
-Two original backgrounds can be downloaded here: the linked stones, as [SVG](docs/fond-pierres.svg) or [GIF](docs/fond-pierres.gif), and the [colour halos](docs/fond-anime.gif).
+The stones and the halos are installed with Galets. You also find them in **Media > Galets**, to put them on a single page. An animated background gives an older tablet a little more work.
+
+With a picture of your own, it can look like this. These two pictures are not included:
 
 ![A bay seen from above, with boats sailing by](docs/demo-baie.gif)
 
@@ -86,6 +88,10 @@ Home Assistant 2026.10 or later is required.
 
 The Galets dashboard is now in your sidebar. The cards are also in "Add card" for your own dashboards. They follow the language of your profile: French, or English for every other language.
 
+## When someone rings
+
+The "Doorbell window" card stays invisible until someone rings. It then shows the camera in large, plays a chime and says "Someone is at the door", in the language of your profile. The volume and the sentence are set in the card. The Android app has no voice of its own: choose a Home Assistant voice engine in the card, otherwise it only plays the chime.
+
 ## In your automations
 
 Send your own alerts. They join the list, and each person can turn them off:
@@ -100,10 +106,14 @@ data:
 
 The low battery threshold, the seasonal effects and "Someone is ringing" are ordinary entities, so your automations can use them too.
 
+Home Assistant keeps `galets.notify` for administrators and automations. A script started by someone who is not an administrator cannot call it. Everyone sees the names of your alerts, so put nothing confidential there.
+
 ## Privacy and security
 
-- Everything is served by your own Home Assistant, including the font.
-- One feature contacts the outside, and it is off by default: "Outdoor temperatures" in the detailed electricity card sends the location of your home, rounded to two decimals, to [Open-Meteo](https://open-meteo.com/).
+- The cards, the font and the backgrounds are served by your own Home Assistant.
+- Notifications go through the Home Assistant app. Away from home, their title and text therefore pass through the servers of Nabu Casa and of Google or Apple, like any Home Assistant notification. You can turn them off in "My notifications".
+- If you choose an online voice engine for the doorbell, it receives the sentence to say, and nothing else.
+- "Outdoor temperatures" in the detailed electricity card is off by default. It sends the location of your home, rounded to two decimals, to [Open-Meteo](https://open-meteo.com/).
 - People can only read and change their own choices, except administrators. Nobody receives an alert about a device they are not allowed to see.
 
 Found a security problem? Please [report it privately](https://github.com/ArnaudPantaleon/Galets/security/advisories/new) rather than in a public issue.
@@ -115,7 +125,7 @@ Found a security problem? Please [report it privately](https://github.com/Arnaud
 
 ## Removal
 
-Remove the integration, then uninstall Galets from the Marketplace. The cards, the dashboard, the notification choices and the `themes/galets_integration.yaml` file go with it. Your other themes are not touched.
+Remove the integration, then uninstall Galets from the Marketplace. The cards, the dashboard, the notification choices and the `themes/galets_integration.yaml` file go with it. Your other themes are not touched. The pictures you sent stay in Home Assistant.
 
 ## License
 

@@ -16,6 +16,8 @@ const trouver = async () => {
 };
 const langue = (await trouver()) ?? navigator.language ?? "en";
 
+/** Code complet, par exemple « de » ou « en-GB » : pour la voix. */
+export const LANGUE = langue;
 export const FR = langue.startsWith("fr");
 /** Pour les dates, les nombres et les tris. */
 export const LIEU = FR ? "fr-FR" : langue.startsWith("en") ? langue : "en";
@@ -241,6 +243,24 @@ const EN = {
   "Ajouter un article": "Add an item",
   "Tout supprimer": "Delete all",
   "Courses": "Shopping",
+  "Quelqu’un sonne à la porte": "Someone is at the door",
+  "Pour parler au visiteur, il faut une version plus récente de Home Assistant.": "Talking to the visitor needs a more recent version of Home Assistant.",
+  "Pierres reliées": "Linked stones",
+  "Halos de couleur": "Colour halos",
+  "Le choix n’a pas pu être enregistré.": "Your choice could not be saved.",
+  "Cette image est trop lourde : 10 Mo au maximum.": "This picture is too large: 10 MB at most.",
+  "Envoi de l’image…": "Sending the picture…",
+  "Home Assistant a refusé cette image.": "Home Assistant refused this picture.",
+  "Celui de la page": "The page’s own",
+  "Mon image": "My picture",
+  "Choisir une image…": "Choose a picture…",
+  "Intensité": "Strength",
+  "Il faut une image PNG, JPG ou GIF.": "The picture must be a PNG, JPG or GIF.",
+  "Mon fond": "My background",
+  "Volume de la sonnerie": "Doorbell volume",
+  "Annoncer à voix haute": "Say it out loud",
+  "Phrase à dire (facultatif)": "Sentence to say (optional)",
+  "Moteur vocal, nécessaire dans l’application Android": "Voice engine, needed in the Android app",
   "Fruits et légumes": "Fruit and vegetables",
   "Boulangerie": "Bakery",
   "Viande et poisson": "Meat and fish",

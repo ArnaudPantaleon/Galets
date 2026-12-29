@@ -28,3 +28,9 @@ DEFAULT_BATTERY_THRESHOLD: Final = 15
 COLD_LIMIT: Final = 16
 COOL_LIMIT: Final = 10
 THEME_FILE: Final = "themes/galets_integration.yaml"
+
+# Animated backgrounds shipped with the cards (www/fonds). Each person picks one.
+BACKGROUNDS: Final = {
+    "pierres": {"fr": "Pierres reliées", "en": "Linked stones"},
+    "halos": {"fr": "Halos de couleur", "en": "Colour halos"},
+}

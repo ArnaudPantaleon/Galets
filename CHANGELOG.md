@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0
+
+- **My background**: a new card where each person picks the picture behind their dashboards. Two animated ones are included, and also listed in the media.
+- **Doorbell**: a much louder chime, then a voice says that someone is at the door, in the language of each person. Volume, sentence and voice engine are options of the card.
+- With several doorbells, the window shows the camera of the one that rings.
+
+Fixes from an independent review:
+
+- "My notifications" lists exactly the doors and cameras that can alert you. Hidden devices no longer alert.
+- A device with several sensors, such as an alarm panel, has one line per sensor. If you had turned off such a device, please set it again.
+- One faulty calendar no longer silences the others, and reminders always show the local time.
+- Cold rooms work in Fahrenheit. A sensor out of reach no longer sends an alert.
+- Reminders, doors left open and the empty home check survive a restart.
+- The microphone stays off when the doorbell window is closed while it connects.
+- Long lists of sensors appear at once.
+- The README says what goes through the notification servers.
+
 ## 0.4.2
 
 Fixes from a full security review:

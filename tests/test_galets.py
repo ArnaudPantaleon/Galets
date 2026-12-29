@@ -62,8 +62,8 @@ async def test_all_in_one(hass, config_dir, hass_client, hass_client_no_auth, ha
     client = await hass_client_no_auth()
     url = next(u for u in hass.data[DATA_EXTRA_MODULE_URL].urls if "galets" in u)
     www = Path(__file__).parents[1] / "custom_components/galets/www"
-    for f in www.iterdir():
-        assert (await client.get(url.replace("index.js", f.name))).status == 200, f.name
+    for f in (f for f in www.rglob("*") if f.is_file()):
+        assert (await client.get(url.replace("index.js", f.relative_to(www).as_posix()))).status == 200, f.name
     for bad in ("../const.py", "%2e%2e/const.py", "..%2fconst.py", "../../../configuration.yaml"):
         r = await client.get(url.replace("index.js", bad))
         assert r.status in (400, 403, 404), bad
@@ -105,3 +105,25 @@ async def test_restore(hass, config_dir):
     await start(hass, {"theme": "keep", "dashboard": False})
     assert float(hass.states.get("number.galets_low_battery_threshold").state) == 30
     assert hass.states.get("switch.galets_seasonal_effects").state == "off"
+
+
+async def test_backgrounds_are_media(hass, config_dir, hass_client_no_auth):
+    from homeassistant.components import media_source
+    assert await async_setup_component(hass, "media_source", {})
+    await start(hass, {"theme": "keep"})
+    folder = await media_source.async_browse_media(hass, "media-source://galets")
+    assert [c.title for c in folder.children] == ["Linked stones", "Colour halos"]
+    client = await hass_client_no_auth()
+    for child in folder.children:
+        media = await media_source.async_resolve_media(hass, child.media_content_id, None)
+        assert media.mime_type == "image/svg+xml" and (await client.get(media.url)).status == 200
+    for bad in ("../const.py", "autre"):
+        with pytest.raises(media_source.Unresolvable):
+            await media_source.async_resolve_media(hass, f"media-source://galets/{bad}", None)
+
+
+@pytest.mark.parametrize("raw", [b"\xff\xfe\x00bad", b""])
+async def test_damaged_theme_file_is_replaced(hass, config_dir, raw):
+    (config_dir / "themes/galets_integration.yaml").write_bytes(raw)
+    await start(hass, {"theme": "keep"})
+    assert b"Galets" in (config_dir / "themes/galets_integration.yaml").read_bytes()

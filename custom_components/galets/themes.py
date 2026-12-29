@@ -18,11 +18,11 @@ ISSUE_THEMES = "themes_not_loaded"
 
 def _write(target: Path) -> bool:
     """Copy the bundled themes; return True when the file changed."""
-    content = Path(__file__).with_name("themes.yaml").read_text(encoding="utf-8")
-    if target.is_file() and target.read_text(encoding="utf-8") == content:
+    content = Path(__file__).with_name("themes.yaml").read_bytes()
+    if target.is_file() and target.read_bytes() == content:
         return False
     target.parent.mkdir(exist_ok=True)
-    target.write_text(content, encoding="utf-8")
+    target.write_bytes(content)
     return True
 
 

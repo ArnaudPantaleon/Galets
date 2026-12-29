@@ -1,5 +1,6 @@
 """Each person's notification choices, stored on the server."""
 
+import hashlib
 import re
 from typing import Any, TypedDict
 
@@ -21,7 +22,7 @@ MAX_CUSTOM = 50
 MAX_SLUG = 100  # the commands accept keys of 120 characters
 
 # Every alert starts on, for everyone; only the restrictions start off.
-_OFF_BY_DEFAULT = re.compile(r"\.(absent|humain)$")
+_OFF_BY_DEFAULT = re.compile(r"^(cam|ouv)\..+\.(absent|humain)\Z")
 
 
 class UserPreferences(TypedDict):
@@ -41,6 +42,24 @@ def default(key: str) -> bool:
     return not _OFF_BY_DEFAULT.search(key)
 
 
+def _checked(stored: dict[str, Any]) -> UserPreferences:
+    """Keep only what is usable, should the file have been changed by hand."""
+    choices, ignore, page = (stored.get(k) for k in ("choices", "ignore", "page"))
+    return {
+        "choices": {
+            k: v
+            for k, v in (choices if isinstance(choices, dict) else {}).items()
+            if isinstance(v, bool)
+        },
+        "ignore": [
+            w
+            for w in (ignore if isinstance(ignore, list) else [])
+            if isinstance(w, str)
+        ],
+        "page": page if isinstance(page, str) and re.match(PAGE_PATTERN, page) else "",
+    }
+
+
 class Preferences:
     """Read and change the choices."""
 
@@ -57,8 +76,16 @@ class Preferences:
         """Load the choices, without those of deleted users."""
         data = await self._store.async_load() or {}
         users = {user.id for user in await self._hass.auth.async_get_users()}
-        self._users = {k: v for k, v in data.get("users", {}).items() if k in users}
-        self.custom = data.get("custom", {})
+        stored, custom = data.get("users"), data.get("custom")
+        self._users = {
+            k: _checked(v)
+            for k, v in (stored if isinstance(stored, dict) else {}).items()
+            if k in users and isinstance(v, dict)
+        }
+        self.custom = {
+            str(k): str(v)
+            for k, v in (custom if isinstance(custom, dict) else {}).items()
+        }
 
     async def async_flush(self) -> None:
         """Write pending changes now."""
@@ -121,10 +148,14 @@ class Preferences:
     @callback
     def register_custom(self, name: str) -> str:
         """Return the key of an alert sent by an automation, and list it."""
-        key = f"perso.{slugify(name)[:MAX_SLUG]}"
-        if key not in self.custom:
-            if len(self.custom) >= MAX_CUSTOM:
-                raise PreferenceError(f"More than {MAX_CUSTOM} different alerts")
-            self.custom[key] = name
+        slug = slugify(name)[:MAX_SLUG]
+        if slug == "unknown":  # only signs or emojis: each one keeps its own alert
+            slug = hashlib.sha256(name.encode()).hexdigest()[:12]
+        key = f"perso.{slug}"
+        known = self.custom.pop(key, None)
+        while len(self.custom) >= MAX_CUSTOM:  # the one unused for the longest time
+            del self.custom[next(iter(self.custom))]
+        self.custom[key] = known or name
+        if not known:
             self._changed(None)
         return key

@@ -111,6 +111,28 @@ class GaletsTitre extends Galet {
   }
 }
 
+/* Noms trop longs : tous sont mesurés ensemble, une fois par image, pour ne calculer la mise en page qu'une fois. */
+const A_MESURER = new Set();
+const mesurerNoms = () => {
+  const cartes = [...A_MESURER];
+  A_MESURER.clear();
+  const lues = cartes.map((c) => [c, c.name_, c.name_.textContent + c.name_.clientWidth])
+    .filter(([c, n, cle]) => cle !== c.defile || (c.bouge && !n.firstElementChild));
+  for (const [c, n, cle] of lues) { c.defile = cle; c.anim?.cancel(); n.textContent = n.textContent; }
+  const depassent = lues.map(([, n]) => n.scrollWidth - n.clientWidth);
+  lues.forEach(([c, n], i) => {
+    const d = depassent[i];
+    c.bouge = d > 1 && !CALM.matches;
+    n.style.textOverflow = c.bouge ? "clip" : "";
+    if (!c.bouge) return;
+    const texte = el("span", "", n.textContent);
+    texte.style.display = "inline-block";
+    n.replaceChildren(texte);
+    c.anim = texte.animate([{ transform: "translateX(0)" }, { transform: "translateX(0)", offset: .1 }, { transform: `translateX(-${d}px)`, offset: .9 }, { transform: `translateX(-${d}px)` }],
+      { duration: 1800 + d * 45, iterations: Infinity, direction: "alternate", easing: "linear" });
+  });
+};
+
 class GaletsTuile extends Galet {
   static columns = 6;
   static css = `
@@ -168,20 +190,8 @@ class GaletsTuile extends Galet {
   }
   /* un nom trop long défile, les autres ne bougent pas */
   defiler() {
-    const n = this.name_, cle = n.textContent + n.clientWidth;
-    if (cle === this.defile && (!this.bouge || n.firstElementChild)) return;
-    this.defile = cle;
-    this.anim?.cancel();
-    n.textContent = n.textContent;
-    const d = n.scrollWidth - n.clientWidth;
-    this.bouge = d > 1 && !CALM.matches;
-    n.style.textOverflow = this.bouge ? "clip" : "";
-    if (!this.bouge) return;
-    const texte = el("span", "", n.textContent);
-    texte.style.display = "inline-block";
-    n.replaceChildren(texte);
-    this.anim = texte.animate([{ transform: "translateX(0)" }, { transform: "translateX(0)", offset: .1 }, { transform: `translateX(-${d}px)`, offset: .9 }, { transform: `translateX(-${d}px)` }],
-      { duration: 1800 + d * 45, iterations: Infinity, direction: "alternate", easing: "linear" });
+    if (!A_MESURER.size) requestAnimationFrame(mesurerNoms);
+    A_MESURER.add(this);
   }
   /** Toucher : agit (ou ouvre la fiche). Appui long : ouvre la fiche. */
   holdToInspect(button) {
@@ -1312,12 +1322,15 @@ class GaletsListe extends Galet {
     if (this.todo) this.listen();
   }
   disconnectedCallback() {
-    this.subscription?.then((stop) => stop());
+    this.subscription?.then((stop) => stop()).catch(() => {});
     this.subscription = null;
   }
   listen() {
-    this.subscription ||= this.hass.connection.subscribeMessage((m) => this.draw(m.items),
-      { type: "todo/item/subscribe", entity_id: this.config.entity });
+    if (this.subscription || Date.now() - (this.essai ?? 0) < 5000) return;
+    const demande = this.subscription = this.hass.connection.subscribeMessage(
+      (m) => this.draw(m.items.map((i) => ({ ...i, summary: i.summary ?? "" }))), { type: "todo/item/subscribe", entity_id: this.config.entity });
+    /* liste pas encore prête : nouvel essai un peu plus tard */
+    demande.catch(() => { if (this.subscription === demande) { this.subscription = null; this.essai = Date.now(); } });
   }
   call(service, data) {
     return this.hass.callService("todo", service, { entity_id: this.config.entity, ...data });

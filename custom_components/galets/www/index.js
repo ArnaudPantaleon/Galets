@@ -10,6 +10,7 @@ import "./sonnette.js";
 import "./batterie.js";
 import "./electricite.js";
 import "./notifs.js";
+import "./fond.js";
 import "./editeur.js";
 import "./tableau.js";
 

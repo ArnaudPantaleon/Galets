@@ -39,7 +39,7 @@ class StrategieGalets extends HTMLElement {
         [titre(tr("Portes"), "mdi:door"), partie("portes")],
       ]),
       vue(tr("Options"), "options", "mdi:tune-variant", [
-        [titre(tr("Options"), "mdi:tune-variant"), effets && carte("tuile", { entity: effets, name: tr("Effets de saison"), toggle: true, accent: "#0369A1" }),
+        [titre(tr("Options"), "mdi:tune-variant"), carte("fond"), effets && carte("tuile", { entity: effets, name: tr("Effets de saison"), toggle: true, accent: "#0369A1" }),
           seuil && carte("tuile", { entity: seuil, name: tr("Seuil des piles"), accent: "#C2410C" })],
       ]),
     ] };
