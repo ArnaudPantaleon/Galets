@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- The shopping list groups its items by aisle, on its own, in French and in English. An option of the card turns it off, another one adds your own words.
+
 ## 0.3.2
 
 - The items of the shopping list follow the colours of the theme.

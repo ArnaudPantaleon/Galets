@@ -21,7 +21,7 @@ import { tr } from "./langue.js";
     "galets-maintenant": { nom: tr("Prochaines heures"), champs: [ent("entity", tr("Météo"), "weather")], stub: (h) => ({ entity: premier(h, "weather") }) },
     "galets-alarme": { nom: tr("Alarme"), champs: [ent("entity", tr("Centrale"), "alarm_control_panel"), txt("name", tr("Nom"))], stub: (h) => ({ entity: premier(h, "alarm_control_panel") }) },
     "galets-sirenes": { nom: tr("Sirènes"), champs: [ent("entities", tr("Sirènes"), ["siren", "switch"], true)], base: { entities: [] } },
-    "galets-liste": { nom: tr("Liste de courses"), champs: [ent("entity", tr("Liste"), "todo"), txt("title", tr("Titre"))], stub: (h) => ({ entity: premier(h, "todo") }) },
+    "galets-liste": { nom: tr("Liste de courses"), champs: [ent("entity", tr("Liste"), "todo"), txt("title", tr("Titre")), oui("rayons", tr("Ranger par rayon")), txt("mots", tr("Vos mots (ex. kombucha = Boissons, sauge = Fruits)"))], defauts: { rayons: true }, stub: (h) => ({ entity: premier(h, "todo") }) },
     "galets-agenda": { nom: tr("Agenda"), champs: [nb("jours", tr("Jours à venir"), 1, 365), nb("nombre", tr("Nombre de rendez-vous"), 1, 20), ent("ignorer", tr("Liste des mots à ignorer"), "todo")], defauts: { jours: 30, nombre: 5 } },
     "galets-chrono": { nom: tr("Chronologie des vidéos"), champs: [txt("dossier", tr("Dossier des clips (media-source://…)"))] },
     "galets-securite-auto": { nom: tr("Liste automatique de capteurs"), champs: [

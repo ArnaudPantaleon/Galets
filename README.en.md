@@ -14,6 +14,7 @@
 
 - **One installation.** No separate cards to hunt down, no resources to declare, no YAML to write.
 - **It fills itself in.** Doors, cameras, batteries, plugs, lights and temperatures appear on their own, including those you add later.
+- **It sorts your shopping.** Each item of the list goes to its aisle: fruit and vegetables, chilled, groceries… You can add your own words.
 - **It is alive.** Snow settles on your cards in winter, then come petals, dandelion seeds and falling leaves. One switch turns it off.
 - **It stays at home.** No tracking, no external fonts, no account.
 
@@ -44,6 +45,12 @@ Two original backgrounds can be downloaded here: the linked stones, as [SVG](doc
 ## Your devices, sorted for you
 
 ![Switches, energy, temperatures and humidity](docs/devices.png)
+
+## Shopping sorted by aisle
+
+![The shopping list, with a heading and a colour for each aisle](docs/courses-fr.jpg)
+
+The sorting happens in your browser and sends nothing out. An item in the wrong aisle? Add your word in the options of the card, for example `kombucha = Drinks`.
 
 ## Notifications for each person
 

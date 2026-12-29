@@ -1,5 +1,6 @@
 /* Galets : cartes organiques pour Home Assistant, sans dépendance. */
-import { tr, LIEU } from "./langue.js";
+import { tr, LIEU, FR } from "./langue.js";
+import { RAYONS, lireMots, rayonDe } from "./rayons.js";
 const CALM = matchMedia("(prefers-reduced-motion: reduce)");
 
 const BASE = `
@@ -1250,7 +1251,7 @@ class GaletsSirenes extends Galet {
   }
 }
 
-/* couleurs du thème, assombries pour que le texte blanc reste lisible */
+/* sans rayons : couleurs du thème, assombries pour que le texte blanc reste lisible */
 const COLORS = ["var(--primary-color,#c2410c) 58%", "var(--accent-color,#0f766e) 60%", "var(--primary-color,#c2410c) 42%", "var(--accent-color,#0f766e) 44%"]
   .map((c) => `color-mix(in srgb,${c},#000)`);
 
@@ -1259,6 +1260,9 @@ class GaletsListe extends Galet {
   ha-card{padding:18px}
   h2{margin:0 0 12px;font-size:16px}
   .list{display:flex;flex-wrap:wrap;gap:10px}
+  .rayons{display:flex;flex-wrap:wrap;gap:14px 20px}
+  h3{display:flex;align-items:center;gap:7px;margin:0 0 8px;font-size:12px;font-weight:700;opacity:.85}
+  h3 ha-icon{--mdc-icon-size:17px;color:color-mix(in srgb,var(--c),#fff 45%)}
   .g{display:inline-flex;align-items:center;border-radius:28px 16px 26px 18px;animation:float 5s ease-in-out infinite}
   .g button{padding:10px 6px 10px 16px;font-weight:700;font-size:13px}
   .g button+button{padding:10px 14px 10px 8px;opacity:.75}
@@ -1278,7 +1282,9 @@ class GaletsListe extends Galet {
   }
   build(root) {
     const card = el("ha-card");
-    this.todo = el("div", "list");
+    this.rayons = this.config.rayons !== false;
+    this.mots = lireMots(this.config.mots, tr);
+    this.todo = el("div", this.rayons ? "rayons" : "list");
     this.done = el("div", "list");
     this.empty = el("div");
     const input = el("input");
@@ -1316,11 +1322,29 @@ class GaletsListe extends Galet {
   call(service, data) {
     return this.hass.callService("todo", service, { entity_id: this.config.entity, ...data });
   }
-  chip(item) {
+  /** Un titre par rayon, dans l'ordre d'un magasin. Sans aucun article reconnu, la liste reste simple. */
+  ranger(todo) {
+    const groupes = new Map(RAYONS.map(([cle]) => [cle, []]));
+    for (const i of todo) groupes.get(rayonDe(i.summary, this.mots, FR)).push(i);
+    const seul = groupes.get("autres").length === todo.length;
+    return RAYONS.filter(([cle]) => groupes.get(cle).length).map(([cle, nom, image, couleur]) => {
+      const rayon = el("div", "r"), liste = el("div", "list");
+      rayon.style.setProperty("--c", couleur);
+      liste.append(...groupes.get(cle).map((i) => this.chip(i, couleur)));
+      if (!seul) {
+        const titre = el("h3");
+        titre.append(icon(image), el("span", "", tr(nom)));
+        rayon.append(titre);
+      }
+      rayon.append(liste);
+      return rayon;
+    });
+  }
+  chip(item, couleur) {
     const done = item.status === "completed";
     const chip = el("span", done ? "g done" : "g");
     chip.dataset.uid = item.uid;
-    if (!done) chip.style.background = COLORS[[...item.summary].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length];
+    if (!done) chip.style.background = couleur ?? COLORS[[...item.summary].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length];
     const main = el("button", "", item.summary);
     main.setAttribute("aria-label", `${done ? tr("Remettre") : tr("Cocher")} ${item.summary}`);
     main.onclick = () => this.call("update_item", { item: item.uid, status: done ? "needs_action" : "completed" });
@@ -1336,7 +1360,7 @@ class GaletsListe extends Galet {
     const before = new Map(chips().map((c) => [c.dataset.uid, c.getBoundingClientRect()]));
     const todo = items.filter((i) => i.status === "needs_action");
     const done = items.filter((i) => i.status === "completed");
-    this.todo.replaceChildren(...todo.map((i) => this.chip(i)));
+    this.todo.replaceChildren(...(this.rayons ? this.ranger(todo) : todo.map((i) => this.chip(i))));
     this.done.replaceChildren(...done.map((i) => this.chip(i)));
     this.empty.textContent = todo.length ? "" : tr("Tout est acheté 🎉");
     this.bar.hidden = !done.length;

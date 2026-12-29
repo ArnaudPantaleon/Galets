@@ -14,6 +14,7 @@ Chaque carte a les courbes irrégulières d'un galet poli par l'eau.
 
 - **Une seule installation.** Pas de cartes à chercher une par une, pas de ressource à déclarer, pas de YAML à écrire.
 - **Il se remplit tout seul.** Portes, caméras, piles, prises, lumières et températures apparaissent d'elles-mêmes, y compris celles que vous ajoutez plus tard.
+- **Il range vos courses.** Chaque article de la liste va dans son rayon : fruits et légumes, frais, épicerie… Vous pouvez ajouter vos propres mots.
 - **Il est vivant.** La neige se pose sur les cartes en hiver, puis viennent les pétales, les pissenlits et les feuilles mortes. Un interrupteur coupe tout.
 - **Il reste chez vous.** Aucun suivi, aucune police externe, aucun compte.
 
@@ -44,6 +45,12 @@ Deux fonds originaux sont à télécharger ici : les pierres reliées, en [SVG](
 ## Vos appareils, déjà triés
 
 ![Interrupteurs, énergie, températures et humidité](docs/devices-fr.png)
+
+## Des courses rangées par rayon
+
+![La liste de courses, avec un titre et une couleur par rayon](docs/courses-fr.jpg)
+
+Le tri se fait dans votre navigateur, sans rien envoyer. Un article mal rangé ? Ajoutez votre mot dans les options de la carte, par exemple `kombucha = Boissons`.
 
 ## Des notifications pour chacun
 
