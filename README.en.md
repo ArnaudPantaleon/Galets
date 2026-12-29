@@ -21,6 +21,26 @@
 
 ![Galets, Océan, Ambre, Prune and Tourmaline](docs/themes.png)
 
+## Four seasons
+
+![Petals in spring, dandelion seeds in summer, leaves in autumn, snow in winter](docs/seasons.jpg)
+
+The season follows the date. If you prefer it calm, turn off the "Seasonal effects" switch:
+
+![The same page with seasonal effects turned off](docs/effects-off.jpg)
+
+## With an animated background
+
+The themes let the picture you put behind them show through. These backgrounds are not installed with Galets.
+
+![Stones linked by light, behind the cards](docs/demo-pierres.gif)
+
+Two original backgrounds can be downloaded here: the linked stones, as [SVG](docs/fond-pierres.svg) or [GIF](docs/fond-pierres.gif), and the [colour halos](docs/fond-anime.gif).
+
+![A bay seen from above, with boats sailing by](docs/demo-baie.gif)
+
+![A mountain lake in autumn](docs/demo-lac.jpg)
+
 ## Your devices, sorted for you
 
 ![Switches, energy, temperatures and humidity](docs/devices.png)
@@ -93,3 +113,8 @@ Remove the integration, then uninstall Galets from the Marketplace. The cards, t
 ## License
 
 [MIT](LICENSE). The Montserrat font is under the [SIL Open Font License](custom_components/galets/www/MONTSERRAT-LICENSE.txt).
+
+The MIT license does not cover the background pictures in these two demos, which are not to be reused from this repository:
+
+- The bay (`docs/demo-baie.gif`): photo by truongdinhanh, [Pixabay](https://pixabay.com/), animated for the demo.
+- The lake (`docs/demo-lac.jpg`): [Designed by Magnific](https://www.magnific.com/).

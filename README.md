@@ -21,6 +21,26 @@ Chaque carte a les courbes irrégulières d'un galet poli par l'eau.
 
 ![Galets, Océan, Ambre, Prune et Tourmaline](docs/themes.png)
 
+## Quatre saisons
+
+![Pétales au printemps, pissenlits en été, feuilles en automne, neige en hiver](docs/seasons-fr.jpg)
+
+La saison suit la date. Si vous préférez le calme, coupez l'interrupteur « Effets de saison » :
+
+![La même page, effets de saison désactivés](docs/effects-off-fr.jpg)
+
+## Avec un fond animé
+
+Les thèmes laissent voir l'image que vous placez derrière. Ces fonds ne sont pas installés avec Galets.
+
+![Des pierres reliées par de la lumière, derrière les cartes](docs/demo-pierres.gif)
+
+Deux fonds originaux sont à télécharger ici : les pierres reliées, en [SVG](docs/fond-pierres.svg) ou en [GIF](docs/fond-pierres.gif), et les [halos de couleur](docs/fond-anime.gif).
+
+![Une baie vue du ciel, où passent des bateaux](docs/demo-baie.gif)
+
+![Un lac de montagne en automne](docs/demo-lac.jpg)
+
 ## Vos appareils, déjà triés
 
 ![Interrupteurs, énergie, températures et humidité](docs/devices-fr.png)
@@ -93,3 +113,8 @@ Supprimez l'intégration, puis désinstallez Galets depuis le Marketplace. Les c
 ## Licence
 
 [MIT](LICENSE). La police Montserrat est sous [licence SIL Open Font](custom_components/galets/www/MONTSERRAT-LICENSE.txt).
+
+La licence MIT ne couvre pas les images de fond de ces deux démonstrations, qui ne sont pas à réutiliser depuis ce dépôt :
+
+- La baie (`docs/demo-baie.gif`) : photo de truongdinhanh, [Pixabay](https://pixabay.com/), animée pour la démonstration.
+- Le lac (`docs/demo-lac.jpg`) : [Designed by Magnific](https://www.magnific.com/).

@@ -1250,7 +1250,9 @@ class GaletsSirenes extends Galet {
   }
 }
 
-const COLORS = ["#C2410C", "#0F766E", "#6D28D9", "#BE185D", "#1D4ED8", "#3F7D20"];
+/* couleurs du thème, assombries pour que le texte blanc reste lisible */
+const COLORS = ["var(--primary-color,#c2410c) 58%", "var(--accent-color,#0f766e) 60%", "var(--primary-color,#c2410c) 42%", "var(--accent-color,#0f766e) 44%"]
+  .map((c) => `color-mix(in srgb,${c},#000)`);
 
 class GaletsListe extends Galet {
   static css = `
