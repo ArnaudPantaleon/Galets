@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- **My background** also takes a video (MP4 or WebM), much smoother than a GIF.
+- Your own backgrounds are kept in the card, and can be deleted there.
+
 ## 0.5.0
 
 - **My background**: a new card where each person picks the picture behind their dashboards. Two animated ones are included, and also listed in the media.

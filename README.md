@@ -32,7 +32,7 @@ La saison suit la date. Si vous préférez le calme, coupez l'interrupteur « Ef
 
 ## Avec le fond de votre choix
 
-La carte « Mon fond » change l'image derrière les tableaux de bord : les pierres reliées, les halos de couleur, ou une image à vous (PNG, JPG ou GIF, 10 Mo au maximum). Chaque personne a la sienne, et la retrouve sur tous ses appareils.
+La carte « Mon fond » change l'image derrière les tableaux de bord : les pierres reliées, les halos de couleur, ou un fond à vous : une image (PNG, JPG ou GIF, 10 Mo au maximum) ou une vidéo (MP4 ou WebM, 20 Mo au maximum). Pour un fond animé, préférez la vidéo : elle est bien plus fluide qu'un GIF. Le bouton ✕ supprime un fond que vous avez envoyé. Home Assistant réserve l'envoi de vidéos et la suppression des fichiers aux administrateurs. Chaque personne a la sienne, et la retrouve sur tous ses appareils.
 
 ![Des pierres reliées par de la lumière, derrière les cartes](docs/demo-pierres.gif)
 
@@ -125,7 +125,7 @@ Vous avez trouvé un problème de sécurité ? [Signalez-le en privé](https://g
 
 ## Suppression
 
-Supprimez l'intégration, puis désinstallez Galets depuis le Marketplace. Les cartes, le tableau de bord, les choix de notifications et le fichier `themes/galets_integration.yaml` partent avec. Vos autres thèmes ne sont pas touchés. Les images que vous avez envoyées restent dans Home Assistant.
+Supprimez l'intégration, puis désinstallez Galets depuis le Marketplace. Les cartes, le tableau de bord, les choix de notifications et le fichier `themes/galets_integration.yaml` partent avec. Vos autres thèmes ne sont pas touchés. Les images et les vidéos que vous avez envoyées restent dans Home Assistant.
 
 ## Licence
 

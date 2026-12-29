@@ -32,7 +32,7 @@ The season follows the date. If you prefer it calm, turn off the "Seasonal effec
 
 ## With the background you like
 
-The "My background" card changes the picture behind the dashboards: the linked stones, the colour halos, or a picture of your own (PNG, JPG or GIF, 10 MB at most). Each person has their own, on all their devices.
+The "My background" card changes the picture behind the dashboards: the linked stones, the colour halos, or one of your own: a picture (PNG, JPG or GIF, 10 MB at most) or a video (MP4 or WebM, 20 MB at most). For an animated background, prefer a video: it is much smoother than a GIF. The ✕ button deletes a background you sent. Home Assistant only lets administrators send videos and delete files. Each person has their own, on all their devices.
 
 ![Stones linked by light, behind the cards](docs/demo-pierres.gif)
 
@@ -125,7 +125,7 @@ Found a security problem? Please [report it privately](https://github.com/Arnaud
 
 ## Removal
 
-Remove the integration, then uninstall Galets from the Marketplace. The cards, the dashboard, the notification choices and the `themes/galets_integration.yaml` file go with it. Your other themes are not touched. The pictures you sent stay in Home Assistant.
+Remove the integration, then uninstall Galets from the Marketplace. The cards, the dashboard, the notification choices and the `themes/galets_integration.yaml` file go with it. Your other themes are not touched. The pictures and videos you sent stay in Home Assistant.
 
 ## License
 
