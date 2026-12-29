@@ -1,95 +1,95 @@
 <p align="center"><img src="custom_components/galets/brand/icon.png" width="110" alt=""></p>
 <h1 align="center">Galets</h1>
-<p align="center"><b>A soft, organic and lively dashboard for Home Assistant.</b><br>Cards, themes, notifications and a ready-made home page, in a single installation.</p>
-<p align="center"><b>English</b> · <a href="README.fr.md">Français</a></p>
+<p align="center"><b>Un tableau de bord doux, organique et vivant pour Home Assistant.</b><br>Cartes, thèmes, notifications et page d'accueil prête à l'emploi, en une seule installation.</p>
+<p align="center"><b>Français</b> · <a href="README.en.md">English</a></p>
 
-![The Galets home page in winter](docs/home.png)
+![La page d'accueil de Galets en hiver](docs/home-fr.png)
 
 > [!WARNING]
-> This is a test version. Back up Home Assistant before you install it, and please report what goes wrong in the issues.
+> Ceci est une version de test. Sauvegardez Home Assistant avant de l'installer, et signalez les problèmes dans les « issues ».
 
-*Galets* is French for pebbles: every card has the uneven curves of a stone polished by water.
+Chaque carte a les courbes irrégulières d'un galet poli par l'eau.
 
-## Why Galets
+## Pourquoi Galets
 
-- **One installation.** No separate cards to hunt down, no resources to declare, no YAML to write.
-- **It fills itself in.** Doors, cameras, batteries, plugs, lights and temperatures appear on their own, including those you add later.
-- **It is alive.** Snow settles on your cards in winter, then come petals, dandelion seeds and falling leaves. One switch turns it off.
-- **It stays at home.** No tracking, no external fonts, no account.
+- **Une seule installation.** Pas de cartes à chercher une par une, pas de ressource à déclarer, pas de YAML à écrire.
+- **Il se remplit tout seul.** Portes, caméras, piles, prises, lumières et températures apparaissent d'elles-mêmes, y compris celles que vous ajoutez plus tard.
+- **Il est vivant.** La neige se pose sur les cartes en hiver, puis viennent les pétales, les pissenlits et les feuilles mortes. Un interrupteur coupe tout.
+- **Il reste chez vous.** Aucun suivi, aucune police externe, aucun compte.
 
-## Five themes
+## Cinq thèmes
 
-![Galets, Océan, Ambre, Prune and Tourmaline](docs/themes.png)
+![Galets, Océan, Ambre, Prune et Tourmaline](docs/themes.png)
 
-## Your devices, sorted for you
+## Vos appareils, déjà triés
 
-![Switches, energy, temperatures and humidity](docs/devices.png)
+![Interrupteurs, énergie, températures et humidité](docs/devices-fr.png)
 
-## Notifications for each person
+## Des notifications pour chacun
 
-![The notifications page](docs/notifications.png)
+![La page des notifications](docs/notifications-fr.png)
 
-Everyone chooses their own alerts, from their own account:
+Chacun choisit ses alertes, depuis son propre compte :
 
-| Alert | What it does |
+| Alerte | Ce qu'elle fait |
 | --- | --- |
-| Cameras | Picture when something moves, with "only if I am away" and "only a person" when the camera can tell |
-| Doors and windows | Opened, closed, or left open for 10 minutes |
-| Doorbell | Notification, and a live window on your screens |
-| Empty home | Everyone has left and the alarm is off: one button arms it |
-| Batteries, tampering, cold rooms | Before it becomes a problem |
-| Calendar, bins, timers | At the right time, with words to ignore |
+| Caméras | Photo au moindre mouvement, avec « si absent » et « si humain » quand la caméra sait faire la différence |
+| Portes et fenêtres | Ouverture, fermeture, ou restée ouverte 10 minutes |
+| Sonnette | Notification, et fenêtre en direct sur vos écrans |
+| Maison vide | Tout le monde est parti sans armer l'alarme : un bouton l'arme |
+| Piles, sabotage, pièces froides | Avant que cela devienne un problème |
+| Agenda, poubelles, minuteurs | Au bon moment, avec des mots à ignorer |
 
-**Alerts are on for everyone as soon as Galets is installed.** Each person turns off the ones they do not want, or all of them at once. To receive them, the phone must have the Home Assistant app and be linked to the person in **Settings > People**.
+**Les alertes sont activées pour tout le monde dès l'installation.** Chacun coupe celles qu'il ne veut pas, ou toutes d'un coup. Pour les recevoir, le téléphone doit avoir l'application Home Assistant et être associé à la personne dans **Paramètres > Personnes**.
 
-Calendars, bin collection, timers and rooms to keep warm are chosen in the options of the integration.
+L'agenda, les poubelles, les minuteurs et les pièces à garder au chaud se choisissent dans les options de l'intégration.
 
 ## Installation
 
-Home Assistant 2026.10 or later is required.
+Il faut Home Assistant 2026.10 ou plus récent.
 
-1. Add this repository to the Marketplace, then install Galets.
+1. Ajoutez ce dépôt au Marketplace, puis installez Galets.
 
    [![Open Galets in Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ArnaudPantaleon&repository=Galets&category=integration)
 
-2. Restart Home Assistant if you are asked to.
-3. Add the integration and choose your theme.
+2. Redémarrez Home Assistant si on vous le demande.
+3. Ajoutez l'intégration et choisissez votre thème.
 
    [![Add the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=galets)
 
-The Galets dashboard is now in your sidebar. The cards are also in "Add card" for your own dashboards. They follow the language of your profile: French, or English for every other language.
+Le tableau de bord Galets est maintenant dans le menu. Les cartes sont aussi dans « Ajouter une carte » pour vos propres tableaux de bord. Elles suivent la langue de votre profil : français, ou anglais pour toutes les autres langues.
 
-## In your automations
+## Dans vos automatisations
 
-Send your own alerts. They join the list, and each person can turn them off:
+Envoyez vos propres alertes. Elles rejoignent la liste, et chacun peut les couper :
 
 ```yaml
 action: galets.notify
 data:
-  alert: Backup late
-  title: Backup late
-  message: No backup for 24 hours.
+  alert: Sauvegarde en retard
+  title: Sauvegarde en retard
+  message: Aucune sauvegarde depuis 24 h.
 ```
 
-The low battery threshold, the seasonal effects and "Someone is ringing" are ordinary entities, so your automations can use them too.
+Le seuil des piles faibles, les effets de saison et « Quelqu'un sonne » sont des entités ordinaires : vos automatisations peuvent aussi s'en servir.
 
-## Privacy and security
+## Vie privée et sécurité
 
-- Everything is served by your own Home Assistant, including the font.
-- One feature contacts the outside, and it is off by default: "Outdoor temperatures" in the detailed electricity card sends the location of your home, rounded to two decimals, to [Open-Meteo](https://open-meteo.com/).
-- People can only read and change their own choices, except administrators. Nobody receives an alert about a device they are not allowed to see.
+- Tout est servi par votre Home Assistant, police comprise.
+- Une seule fonction contacte l'extérieur, et elle est désactivée par défaut : « Températures extérieures », dans la carte d'électricité détaillée, envoie la position de la maison, arrondie à deux décimales, à [Open-Meteo](https://open-meteo.com/).
+- Chacun ne peut lire et changer que ses propres choix, sauf les administrateurs. Personne ne reçoit d'alerte sur un appareil qu'il n'a pas le droit de voir.
 
-Found a security problem? Please [report it privately](https://github.com/ArnaudPantaleon/Galets/security/advisories/new) rather than in a public issue.
+Vous avez trouvé un problème de sécurité ? [Signalez-le en privé](https://github.com/ArnaudPantaleon/Galets/security/advisories/new) plutôt que dans une « issue » publique.
 
-## Good to know
+## Bon à savoir
 
-- The electricity cards are for the French Linky meter, with the myEnedis integration.
-- The recycling center card knows French public holidays.
+- Les cartes d'électricité sont faites pour le compteur Linky, avec l'intégration myEnedis.
+- La carte de la déchèterie connaît les jours fériés français.
 
-## Removal
+## Suppression
 
-Remove the integration, then uninstall Galets from the Marketplace. The cards, the dashboard, the notification choices and the `themes/galets_integration.yaml` file go with it. Your other themes are not touched.
+Supprimez l'intégration, puis désinstallez Galets depuis le Marketplace. Les cartes, le tableau de bord, les choix de notifications et le fichier `themes/galets_integration.yaml` partent avec. Vos autres thèmes ne sont pas touchés.
 
-## License
+## Licence
 
-[MIT](LICENSE). The Montserrat font is under the [SIL Open Font License](custom_components/galets/www/MONTSERRAT-LICENSE.txt).
+[MIT](LICENSE). La police Montserrat est sous [licence SIL Open Font](custom_components/galets/www/MONTSERRAT-LICENSE.txt).
