@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2
+
+- An administrator can share a background with the whole home: a wall tablet with an ordinary account can then use a video.
+- When a video has been deleted, the page gets its own background back.
+
 ## 0.5.1
 
 - **My background** also takes a video (MP4 or WebM), much smoother than a GIF.

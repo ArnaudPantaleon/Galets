@@ -1,7 +1,7 @@
 /** Carte « Galets » : « Mon fond ». Chaque personne choisit l'image derrière ses tableaux de bord.
  *  Le choix est gardé par Home Assistant dans son compte, comme le thème : il la suit sur tous ses appareils. */
 import { tr } from "./langue.js";
-const CLE = "galets_fond", TAILLE = 10 * 1024 * 1024 - 2048; /* limite de Home Assistant pour une image */
+const CLE = "galets_fond", PARTAGE = "galets_fonds_partages", TAILLE = 10 * 1024 * 1024 - 2048; /* limite de Home Assistant pour une image */
 const FORMATS = ["image/png", "image/jpeg", "image/gif"]; /* les seuls que Home Assistant accepte */
 const VIDEOS = ["video/mp4", "video/webm"], TAILLE_VIDEO = 20 * 1024 * 1024 - 2048;
 /* une vidéo envoyée va dans les médias de Home Assistant */
@@ -16,6 +16,8 @@ let choix = {}; /* { image, force } */
 /* les fonds envoyés par cette personne, du plus récent au plus ancien */
 const valable = (nom) => typeof nom === "string" && (IMAGE.test(nom) || VIDEO.test(nom));
 const miens = () => [...new Set([...(Array.isArray(choix.miens) ? choix.miens : []), choix.mienne])].filter(valable).slice(0, 12);
+/* ceux qu'un administrateur partage avec toute la maison : lui seul peut en changer la liste */
+let partages = [];
 const cartes = new Set(), fonds = new Set();
 const force = () => Math.min(100, Math.max(10, Number(choix.force) || 100));
 
@@ -35,9 +37,9 @@ const poserVideo = async (fond, nom) => {
     if (fond.galetsVideo === v) v.src = hass.hassUrl(url);
   };
   let essais = 0;
-  v.onerror = () => { if (v.src && essais++ < 3) charger().catch(() => {}); };
+  v.onerror = () => { if (!v.src) return; if (essais++ < 2) charger().catch(() => {}); else rendre(fond); /* fichier supprimé */ };
   v.onplaying = () => { essais = 0; };
-  await charger().catch((e) => console.warn("Galets", e));
+  await charger().catch((e) => { console.warn("Galets", e); if (fond.galetsVideo === v) rendre(fond); });
 };
 const oterVideo = (fond) => {
   const v = fond.galetsVideo;
@@ -45,6 +47,16 @@ const oterVideo = (fond) => {
   fond.galetsVideo = null;
   v.onerror = null;
   v.pause(); v.removeAttribute("src"); v.load(); v.remove();
+};
+
+/* remet le fond prévu par la page */
+const rendre = (fond) => {
+  oterVideo(fond);
+  if (!fond.galets) return;
+  fond.galets = false;
+  fond.style.removeProperty("background");
+  fond.style.removeProperty("opacity");
+  fond._applyTheme?.();
 };
 
 /* L'élément de Home Assistant qui peint le fond d'une page. Sans choix personnel, on n'y touche pas. */
@@ -56,12 +68,7 @@ const peindre = (fond) => {
     fond.style.setProperty("opacity", `${force()}%`, "important");
     fond.toggleAttribute("fixed-background", true);
     fond.galets = true;
-  } else if (fond.galets) {
-    fond.galets = false;
-    fond.style.removeProperty("background");
-    fond.style.removeProperty("opacity");
-    fond._applyTheme?.();
-  }
+  } else rendre(fond);
 };
 customElements.whenDefined("hui-view-background").then((Fond) => {
   const avant = Fond.prototype.willUpdate;
@@ -82,6 +89,10 @@ const ecouter = async () => {
       fonds.forEach(peindre);
       cartes.forEach((c) => c.dessiner());
     }, { type: "frontend/subscribe_user_data", key: CLE });
+    await hass.connection.subscribeMessage((m) => {
+      partages = (Array.isArray(m.value) ? m.value : []).filter(valable).slice(0, 24);
+      cartes.forEach((c) => c.dessiner());
+    }, { type: "frontend/subscribe_system_data", key: PARTAGE });
   } catch (e) { console.warn("Galets", e); }
 };
 ecouter();
@@ -99,6 +110,8 @@ const CSS = `
   .m{position:relative;display:grid}.m>button:first-child{position:relative;overflow:hidden}.m video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}.m>button{isolation:isolate}
   .m>button[aria-pressed="true"]::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px #fff}
   .x{position:absolute;top:4px;right:4px;height:32px;min-width:32px;padding:0 9px;align-items:center;border-radius:16px;background:rgba(0,0,0,.65)}.x.sur{background:#be123c}
+  .p{position:absolute;top:4px;left:4px;height:32px;width:32px;padding:0;align-items:center;border-radius:16px;background:rgba(0,0,0,.65);--mdc-icon-size:18px}.m .p[aria-pressed="true"]{background:#2f7d5b;box-shadow:inset 0 0 0 2px #fff}.m .p::after{content:none!important}
+  .m .p:not([aria-pressed="true"]) ha-icon{opacity:.75}
   button[aria-pressed="true"]{box-shadow:inset 0 0 0 3px #fff}
   button:focus-visible{outline:2px solid #fff;outline-offset:2px}
   label{display:flex;align-items:center;gap:12px;margin:14px 4px 0;font-size:12px;font-weight:700}
@@ -118,8 +131,12 @@ class GaletsFond extends HTMLElement {
       .catch((e) => { console.warn("Galets", e); this.dire(tr("Le choix n’a pas pu être enregistré.")); });
   }
   /** Un fond envoyé : le toucher le choisit, ✕ puis « Supprimer ? » l'efface de Home Assistant. */
+  partager(nom, oui) {
+    return this._hass.callWS({ type: "frontend/set_system_data", key: PARTAGE, value: [...(oui ? [nom] : []), ...partages.filter((n) => n !== nom)] })
+      .catch((e) => { console.warn("Galets", e); this.dire(tr("Le choix n’a pas pu être enregistré.")); });
+  }
   vignette(nom) {
-    const v = el("div", "m"), video = VIDEO.test(nom), choisir = el("button", "", video ? tr("Ma vidéo") : tr("Mon image")), oter = el("button", "x", "✕");
+    const v = el("div", "m"), video = VIDEO.test(nom), choisir = el("button", "", miens().includes(nom) ? (video ? tr("Ma vidéo") : tr("Mon image")) : tr("Partagé")), oter = el("button", "x", "✕");
     v.nom = nom;
     choisir.type = oter.type = "button";
     choisir.onclick = () => this.garder({ image: nom });
@@ -131,7 +148,19 @@ class GaletsFond extends HTMLElement {
         v.minuterie = setTimeout(() => { oter.className = "x"; oter.textContent = "✕"; }, 4000);
       } else { clearTimeout(v.minuterie); this.supprimer(nom); }
     };
-    v.append(choisir, oter);
+    v.append(choisir);
+    if (miens().includes(nom)) v.append(oter);
+    if (this._hass.user.is_admin) {
+      const p = el("button", "p"), icone = el("ha-icon");
+      icone.setAttribute("icon", "mdi:account-group");
+      p.type = "button";
+      p.title = tr("Proposer ce fond à toute la maison");
+      p.setAttribute("aria-label", p.title);
+      p.setAttribute("aria-pressed", String(partages.includes(nom)));
+      p.onclick = () => this.partager(nom, !partages.includes(nom));
+      p.append(icone);
+      v.append(p);
+    }
     return v;
   }
   async apercu(nom, bouton) {
@@ -150,6 +179,7 @@ class GaletsFond extends HTMLElement {
       if (e?.code === "unauthorized") this.dire(tr("Retiré de votre liste. Seul un administrateur peut effacer le fichier de Home Assistant."));
       else if (e?.code !== "not_found") { console.warn("Galets", e); return this.dire(tr("Ce fond n’a pas pu être supprimé.")); }
     }
+    if (partages.includes(nom) && this._hass.user.is_admin) await this.partager(nom, false);
     await this.garder({ miens: miens().filter((n) => n !== nom), mienne: undefined, ...(choix.image === nom ? { image: "" } : {}) });
   }
   dire(texte) { this.message.textContent = texte; this.message.hidden = !texte; }
@@ -170,7 +200,7 @@ class GaletsFond extends HTMLElement {
     } catch (e) { console.warn("Galets", e); this.dire(tr("Home Assistant a refusé cette image.")); }
   }
   async envoyerVideo(fichier) {
-    if (!this._hass.user.is_admin) return this.dire(tr("Home Assistant réserve l’envoi de vidéos aux administrateurs."));
+    if (!this._hass.user.is_admin) return this.dire(tr("Home Assistant réserve l’envoi de vidéos aux administrateurs. L’un d’eux peut l’envoyer, puis la partager avec toute la maison."));
     if (fichier.size > TAILLE_VIDEO) return this.dire(tr("Cette vidéo est trop lourde : 20 Mo au maximum."));
     this.dire(tr("Envoi de la vidéo…"));
     try {
@@ -208,10 +238,10 @@ class GaletsFond extends HTMLElement {
   }
   dessiner() {
     if (!this.shadowRoot) return;
-    const image = choix.image ?? "", liste = miens();
+    const image = choix.image ?? "", liste = [...new Set([...miens(), ...partages])], etat = JSON.stringify([liste, miens(), partages]);
     for (const [nom, b] of this.boutons) b.setAttribute("aria-pressed", String(nom === image));
-    if (liste.join() !== this.liste) {
-      this.liste = liste.join();
+    if (etat !== this.liste) {
+      this.liste = etat;
       this.vignettes?.forEach((v) => v.remove());
       this.vignettes = liste.map((nom) => this.vignette(nom));
       this.ajout.before(...this.vignettes);

@@ -32,7 +32,7 @@ La saison suit la date. Si vous préférez le calme, coupez l'interrupteur « Ef
 
 ## Avec le fond de votre choix
 
-La carte « Mon fond » change l'image derrière les tableaux de bord : les pierres reliées, les halos de couleur, ou un fond à vous : une image (PNG, JPG ou GIF, 10 Mo au maximum) ou une vidéo (MP4 ou WebM, 20 Mo au maximum). Pour un fond animé, préférez la vidéo : elle est bien plus fluide qu'un GIF. Le bouton ✕ supprime un fond que vous avez envoyé. Home Assistant réserve l'envoi de vidéos et la suppression des fichiers aux administrateurs. Chaque personne a la sienne, et la retrouve sur tous ses appareils.
+La carte « Mon fond » change l'image derrière les tableaux de bord : les pierres reliées, les halos de couleur, ou un fond à vous : une image (PNG, JPG ou GIF, 10 Mo au maximum) ou une vidéo (MP4 ou WebM, 20 Mo au maximum). Pour un fond animé, préférez la vidéo : elle est bien plus fluide qu'un GIF. Le bouton ✕ supprime un fond que vous avez envoyé. Home Assistant réserve l'envoi de vidéos et la suppression des fichiers aux administrateurs, mais un administrateur peut partager ses fonds avec toute la maison, tablette murale comprise. Chaque personne a la sienne, et la retrouve sur tous ses appareils.
 
 ![Des pierres reliées par de la lumière, derrière les cartes](docs/demo-pierres.gif)
 
