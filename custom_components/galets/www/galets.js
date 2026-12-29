@@ -1329,11 +1329,8 @@ class GaletsListe extends Galet {
     this.fleche.className = "v";
     plier.append(icon("mdi:cart-check"), this.count, this.fleche);
     plier.setAttribute("aria-expanded", "false");
-    plier.onclick = () => {
-      this.done.hidden = !this.done.hidden;
-      plier.setAttribute("aria-expanded", String(!this.done.hidden));
-    };
     const clear = el("button", "vider", tr("Tout supprimer"));
+    clear.hidden = true;
     /* deux touchers : le premier arme, sans confirmation le bouton revient au repos */
     let repos;
     const desarmer = () => {
@@ -1350,6 +1347,13 @@ class GaletsListe extends Galet {
       }
       desarmer();
       this.vanish([...this.done.children], () => this.call("remove_completed_items", {}));
+    };
+    plier.onclick = () => {
+      this.done.hidden = !this.done.hidden;
+      plier.setAttribute("aria-expanded", String(!this.done.hidden));
+      /* supprimer ne concerne que les articles achetés : visible quand on les voit */
+      clear.hidden = this.done.hidden;
+      desarmer();
     };
     this.bar.append(plier, clear);
     card.append(el("h2", "", this.config.title ?? tr("Courses")), input, this.todo, this.empty, this.bar, this.done);

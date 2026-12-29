@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.6
+
+- **Shopping list**: "Delete all" only shows when "Already bought" is unfolded.
+
 ## 0.5.5
 
 - **Shopping list**: the checked items are now under a real button, "Already bought", and "Delete all" asks for a second tap.
