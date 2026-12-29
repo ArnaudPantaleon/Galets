@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.5
+
+- **Shopping list**: the checked items are now under a real button, "Already bought", and "Delete all" asks for a second tap.
+
 ## 0.5.4
 
 - **Shopping list** knows more words: vinaigrette and other sauces, a few spices and common ready-made foods no longer fall in "Other".

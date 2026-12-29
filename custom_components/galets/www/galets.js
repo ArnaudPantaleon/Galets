@@ -1291,10 +1291,12 @@ class GaletsListe extends Galet {
   input{width:100%;box-sizing:border-box;margin-bottom:12px;padding:12px 18px;border:0;border-radius:24px;
     background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:13px}
   input::placeholder{color:rgba(255,255,255,.65)}
-  .bar{display:flex;align-items:center;margin-top:12px;opacity:.85}
+  .bar{display:flex;align-items:center;gap:8px;margin-top:12px}
   .bar[hidden]{display:none}
-  .bar .pli{flex:1;padding:0 4px}
-  .vider{font-size:12px;min-height:44px;padding:0 6px}
+  .bar .pli,.vider{border:1px solid rgba(255,255,255,.3);border-radius:24px;background:rgba(255,255,255,.12)}
+  .bar .pli{flex:1}
+  .vider{font-size:12px;font-weight:700;min-height:46px;padding:0 14px}
+  .vider.sur{background:#b3261e;border-color:#b3261e;color:#fff}
   .faits{margin-top:6px}
   @keyframes float{50%{border-radius:16px 28px 18px 26px}}
   @keyframes bye{40%{transform:scale(1.2)}to{transform:scale(0) translateY(24px);opacity:0}}`;
@@ -1325,14 +1327,30 @@ class GaletsListe extends Galet {
     const plier = el("button", "pli");
     this.fleche = icon("mdi:chevron-down");
     this.fleche.className = "v";
-    plier.append(this.count, this.fleche);
+    plier.append(icon("mdi:cart-check"), this.count, this.fleche);
     plier.setAttribute("aria-expanded", "false");
     plier.onclick = () => {
       this.done.hidden = !this.done.hidden;
       plier.setAttribute("aria-expanded", String(!this.done.hidden));
     };
     const clear = el("button", "vider", tr("Tout supprimer"));
-    clear.onclick = () => this.vanish([...this.done.children], () => this.call("remove_completed_items", {}));
+    /* deux touchers : le premier arme, sans confirmation le bouton revient au repos */
+    let repos;
+    const desarmer = () => {
+      clearTimeout(repos);
+      clear.classList.remove("sur");
+      clear.textContent = tr("Tout supprimer");
+    };
+    clear.onclick = () => {
+      if (!clear.classList.contains("sur")) {
+        clear.classList.add("sur");
+        clear.textContent = tr("Confirmer ?");
+        repos = setTimeout(desarmer, 4000);
+        return;
+      }
+      desarmer();
+      this.vanish([...this.done.children], () => this.call("remove_completed_items", {}));
+    };
     this.bar.append(plier, clear);
     card.append(el("h2", "", this.config.title ?? tr("Courses")), input, this.todo, this.empty, this.bar, this.done);
     root.append(card);
@@ -1417,7 +1435,7 @@ class GaletsListe extends Galet {
     this.done.replaceChildren(...done.map((i) => this.chip(i)));
     this.empty.textContent = todo.length ? "" : tr("Tout est acheté 🎉");
     this.bar.hidden = !done.length;
-    this.count.textContent = tr("Cochés ({0})", done.length);
+    this.count.textContent = tr("Déjà acheté ({0})", done.length);
     if (CALM.matches) return;
     for (const c of chips()) {
       const old = before.get(c.dataset.uid);
