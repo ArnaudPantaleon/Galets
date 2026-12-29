@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3
+
+- **Shopping list** redesigned for long lists: the field to add an item is at the top, aisles are folded with their number of items and open one at a time, and checked items are folded at the bottom.
+
 ## 0.5.2
 
 - An administrator can share a background with the whole home: a wall tablet with an ordinary account can then use a video.

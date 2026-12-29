@@ -1270,20 +1270,32 @@ class GaletsListe extends Galet {
   ha-card{padding:18px}
   h2{margin:0 0 12px;font-size:16px}
   .list{display:flex;flex-wrap:wrap;gap:10px}
-  .rayons{display:flex;flex-wrap:wrap;gap:14px 20px}
-  h3{display:flex;align-items:center;gap:7px;margin:0 0 8px;font-size:12px;font-weight:700;opacity:.85}
-  h3 ha-icon{--mdc-icon-size:17px;color:color-mix(in srgb,var(--c),#fff 45%)}
+  .rayons{display:grid;gap:8px}
+  .r{border-radius:22px 14px 20px 16px;background:color-mix(in srgb,var(--c),transparent 72%)}
+  .r .list{padding:2px 12px 14px}
+  .r .list[hidden],.faits[hidden]{display:none}
+  .pli{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:0 14px;text-align:left;font-size:13px;font-weight:700}
+  .pli span{flex:1}
+  .pli b{min-width:24px;padding:3px 6px;border-radius:12px;background:var(--c,rgba(255,255,255,.2));text-align:center;font-size:12px}
+  .pli ha-icon{--mdc-icon-size:18px;color:color-mix(in srgb,var(--c,#888),#fff 55%)}
+  .pli .v{transition:transform .25s}
+  .pli[aria-expanded="true"] .v{transform:rotate(180deg)}
+  .neuf b{animation:pop .5s 2}
+  @keyframes pop{50%{transform:scale(1.5)}}
   .g{display:inline-flex;align-items:center;border-radius:28px 16px 26px 18px;animation:float 5s ease-in-out infinite}
   .g button{padding:10px 6px 10px 16px;font-weight:700;font-size:13px}
   .g button+button{padding:10px 14px 10px 8px;opacity:.75}
   .g.done{background:rgba(255,255,255,.12);animation:none}
   .done button:first-child{text-decoration:line-through}
   .g.bye{animation:bye .35s forwards}
-  input{width:100%;box-sizing:border-box;margin-top:14px;padding:12px 18px;border:0;border-radius:24px;
+  input{width:100%;box-sizing:border-box;margin-bottom:12px;padding:12px 18px;border:0;border-radius:24px;
     background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:13px}
   input::placeholder{color:rgba(255,255,255,.65)}
-  .bar{display:flex;justify-content:space-between;align-items:center;margin:16px 0 10px;font-size:12px;opacity:.8}
+  .bar{display:flex;align-items:center;margin-top:12px;opacity:.85}
   .bar[hidden]{display:none}
+  .bar .pli{flex:1;padding:0 4px}
+  .vider{font-size:12px;min-height:44px;padding:0 6px}
+  .faits{margin-top:6px}
   @keyframes float{50%{border-radius:16px 28px 18px 26px}}
   @keyframes bye{40%{transform:scale(1.2)}to{transform:scale(0) translateY(24px);opacity:0}}`;
 
@@ -1295,7 +1307,8 @@ class GaletsListe extends Galet {
     this.rayons = this.config.rayons !== false;
     this.mots = lireMots(this.config.mots, tr);
     this.todo = el("div", this.rayons ? "rayons" : "list");
-    this.done = el("div", "list");
+    this.done = el("div", "list faits");
+    this.done.hidden = true;
     this.empty = el("div");
     const input = el("input");
     input.placeholder = tr("Ajouter un article, puis Entrée");
@@ -1309,10 +1322,19 @@ class GaletsListe extends Galet {
     this.bar = el("div", "bar");
     this.bar.hidden = true;
     this.count = el("span");
-    const clear = el("button", "", tr("Tout supprimer"));
+    const plier = el("button", "pli");
+    this.fleche = icon("mdi:chevron-down");
+    this.fleche.className = "v";
+    plier.append(this.count, this.fleche);
+    plier.setAttribute("aria-expanded", "false");
+    plier.onclick = () => {
+      this.done.hidden = !this.done.hidden;
+      plier.setAttribute("aria-expanded", String(!this.done.hidden));
+    };
+    const clear = el("button", "vider", tr("Tout supprimer"));
     clear.onclick = () => this.vanish([...this.done.children], () => this.call("remove_completed_items", {}));
-    this.bar.append(this.count, clear);
-    card.append(el("h2", "", this.config.title ?? tr("Courses")), this.todo, this.empty, input, this.bar, this.done);
+    this.bar.append(plier, clear);
+    card.append(el("h2", "", this.config.title ?? tr("Courses")), input, this.todo, this.empty, this.bar, this.done);
     root.append(card);
   }
   update() {
@@ -1344,12 +1366,24 @@ class GaletsListe extends Galet {
       const rayon = el("div", "r"), liste = el("div", "list");
       rayon.style.setProperty("--c", couleur);
       liste.append(...groupes.get(cle).map((i) => this.chip(i, couleur)));
-      if (!seul) {
-        const titre = el("h3");
-        titre.append(icon(image), el("span", "", tr(nom)));
-        rayon.append(titre);
+      if (seul) {
+        rayon.style.background = "none";
+        liste.style.padding = "0";
+        rayon.append(liste);
+        return rayon;
       }
-      rayon.append(liste);
+      /* un seul rayon ouvert à la fois */
+      const titre = el("button", "pli"), fleche = icon("mdi:chevron-down");
+      fleche.className = "v";
+      titre.append(icon(image), el("span", "", tr(nom)), el("b", "", String(groupes.get(cle).length)), fleche);
+      liste.hidden = this.ouvert !== cle;
+      titre.setAttribute("aria-expanded", String(!liste.hidden));
+      titre.onclick = () => {
+        this.ouvert = this.ouvert === cle ? null : cle;
+        this.draw(this.items);
+      };
+      if (groupes.get(cle).some((i) => this.neufs?.has(i.uid))) rayon.classList.add("neuf");
+      rayon.append(titre, liste);
       return rayon;
     });
   }
@@ -1368,9 +1402,15 @@ class GaletsListe extends Galet {
     return chip;
   }
   draw(items) {
+    /* articles arrivés depuis le dernier affichage : le compteur de leur rayon rebondit */
+    if (items !== this.items) {
+      const connus = this.items && new Set(this.items.map((i) => i.uid));
+      this.neufs = new Set(connus ? items.filter((i) => !connus.has(i.uid)).map((i) => i.uid) : []);
+      this.items = items;
+    } else this.neufs = new Set();
     const chips = () => [...this.shadowRoot.querySelectorAll("[data-uid]")];
     // Positions avant mise à jour, pour animer les déplacements.
-    const before = new Map(chips().map((c) => [c.dataset.uid, c.getBoundingClientRect()]));
+    const before = new Map(chips().filter((c) => c.offsetWidth).map((c) => [c.dataset.uid, c.getBoundingClientRect()]));
     const todo = items.filter((i) => i.status === "needs_action");
     const done = items.filter((i) => i.status === "completed");
     this.todo.replaceChildren(...(this.rayons ? this.ranger(todo) : todo.map((i) => this.chip(i))));
@@ -1382,6 +1422,7 @@ class GaletsListe extends Galet {
     for (const c of chips()) {
       const old = before.get(c.dataset.uid);
       const now = c.getBoundingClientRect();
+      if (!c.offsetWidth) continue;
       if (!old) c.animate?.([{ opacity: 0, transform: "scale(.4)" }, {}], 350);
       else if (old.x !== now.x || old.y !== now.y) {
         c.animate?.([{ transform: `translate(${old.x - now.x}px,${old.y - now.y}px)` }, { transform: "none" }],
@@ -1390,8 +1431,9 @@ class GaletsListe extends Galet {
     }
   }
   vanish(chips, then) {
-    chips.forEach((c, n) => { c.style.animationDelay = `${n * 60}ms`; c.classList.add("bye"); });
-    setTimeout(then, 350 + chips.length * 60);
+    const pas = Math.min(60, 600 / chips.length);
+    chips.forEach((c, n) => { c.style.animationDelay = `${n * pas}ms`; c.classList.add("bye"); });
+    setTimeout(then, 350 + chips.length * pas);
   }
 }
 
