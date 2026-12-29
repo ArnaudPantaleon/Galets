@@ -1484,6 +1484,61 @@ for (const [name, card] of Object.entries({
   };
   if (window.__galetsAurore) return;
   window.__galetsAurore = true;
+  /* Champs arrondis et cases « galet » dans toute l'interface, avec un theme Galets seulement.
+     Home Assistant ne les expose pas aux themes : la feuille est ajoutee dans chaque composant. */
+  const formes = (() => {
+    const champ = '--ha-color-form-background:rgba(255,255,255,.1);--ha-color-form-background-hover:rgba(255,255,255,.14);--ha-border-radius-sm:24px;--ha-border-radius-square:24px';
+    const anneau = (c) => `box-shadow:inset 0 0 0 2px var(${c})`;
+    const saisie = (w) => `:host([data-galet]){${champ}}
+      :host([data-galet][appearance="material"]) ${w}::part(base)::after{display:none}
+      :host([data-galet][appearance="material"]:focus-within) ${w}::part(base){${anneau('--primary-color')}}
+      :host([data-galet][appearance="material"]) ${w}.invalid::part(base){${anneau('--error-color')}}`;
+    const styles = {
+      'ha-input': saisie('wa-input'),
+      'ha-textarea': saisie('wa-textarea'),
+      'ha-picker-field': `:host([data-galet]){${champ}}
+        :host([data-galet]) .field{border-radius:24px}
+        :host([data-galet]) .field::after{display:none}
+        :host([data-galet]) .field:focus-within{${anneau('--primary-color')}}
+        :host([data-galet][invalid]) .field{${anneau('--error-color')}}`,
+      'ha-checkbox': `:host([data-galet]) [part~="control"]{width:24px;height:24px;border:2px solid var(--primary-color);background:transparent;
+          border-radius:58% 42% 52% 48%/46% 56% 44% 54%;transition:border-radius .25s,background-color .25s,transform .25s}
+        :host([data-galet]) [part~="control"]:has(input:checked,input:indeterminate){background:var(--primary-color);color:var(--text-primary-color);
+          border-radius:44% 56% 46% 54%/56% 46% 54% 44%;transform:scale(1.08)}`
+    };
+    let actif = false;
+    const feuilles = new Map();
+    const habilles = new Set();
+    const habiller = (e) => {
+      const racine = e.shadowRoot;
+      if (!racine) return;
+      let feuille = feuilles.get(e.localName);
+      if (!feuille) {
+        feuille = new CSSStyleSheet();
+        feuille.replaceSync(styles[e.localName]);
+        feuilles.set(e.localName, feuille);
+      }
+      if (!racine.adoptedStyleSheets.includes(feuille)) racine.adoptedStyleSheets = [...racine.adoptedStyleSheets, feuille];
+      e.toggleAttribute('data-galet', actif);
+      habilles.add(e);
+    };
+    /* composants deja affiches avant le chargement de Galets */
+    const parcourir = (racine) => racine.querySelectorAll('*').forEach((e) => {
+      if (styles[e.localName]) habiller(e);
+      if (e.shadowRoot) parcourir(e.shadowRoot);
+    });
+    Object.keys(styles).forEach((nom) => customElements.whenDefined(nom).then(() => {
+      const proto = customElements.get(nom).prototype;
+      const avant = proto.updated;
+      proto.updated = function (...a) { avant?.apply(this, a); habiller(this); };
+      parcourir(document);
+    }));
+    return (oui) => {
+      actif = oui;
+      habilles.forEach((e) => { if (e.isConnected) e.toggleAttribute('data-galet', oui); else habilles.delete(e); });
+      parcourir(document);
+    };
+  })();
   const style = document.createElement('style');
   style.textContent = `
     #galets-aurore{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden;mix-blend-mode:screen;opacity:.26}
@@ -1516,6 +1571,7 @@ for (const [name, card] of Object.entries({
     if (nom === actuel) return;
     actuel = nom;
     const p = palettes[nom];
+    formes(Boolean(p));
     if (!p) { couche.remove(); style.remove(); return; }
     [...couche.children].forEach((e, i) => e.style.setProperty('--c', p[i]));
     document.head.append(style);

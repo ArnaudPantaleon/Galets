@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.7
+
+- With a Galets theme, checkboxes across Home Assistant are pebble-shaped and input fields are rounded.
+
 ## 0.5.6
 
 - **Shopping list**: "Delete all" only shows when "Already bought" is unfolded.
