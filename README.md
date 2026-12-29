@@ -50,7 +50,7 @@ Deux fonds originaux sont à télécharger ici : les pierres reliées, en [SVG](
 
 ![La liste de courses, avec un titre et une couleur par rayon](docs/courses-fr.jpg)
 
-Le tri se fait dans votre navigateur, sans rien envoyer. Un article mal rangé ? Ajoutez votre mot dans les options de la carte, par exemple `kombucha = Boissons`.
+La carte connaît environ 800 mots et 600 marques vendues en France. Le tri se fait dans votre navigateur, sans rien envoyer. Un article mal rangé ? Ajoutez votre mot dans les options de la carte, par exemple `kombucha = Boissons`.
 
 ## Des notifications pour chacun
 
@@ -119,7 +119,7 @@ Supprimez l'intégration, puis désinstallez Galets depuis le Marketplace. Les c
 
 ## Licence
 
-[MIT](LICENSE). La police Montserrat est sous [licence SIL Open Font](custom_components/galets/www/MONTSERRAT-LICENSE.txt).
+[MIT](LICENSE). Les marques citées appartiennent à leurs propriétaires. La police Montserrat est sous [licence SIL Open Font](custom_components/galets/www/MONTSERRAT-LICENSE.txt).
 
 La licence MIT ne couvre pas les images de fond de ces deux démonstrations, qui ne sont pas à réutiliser depuis ce dépôt :
 

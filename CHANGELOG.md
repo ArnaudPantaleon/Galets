@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- The shopping list knows about 800 words and 600 brands sold in France.
+
 ## 0.4.0
 
 - The shopping list groups its items by aisle, on its own, in French and in English. An option of the card turns it off, another one adds your own words.

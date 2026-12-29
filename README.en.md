@@ -50,7 +50,7 @@ Two original backgrounds can be downloaded here: the linked stones, as [SVG](doc
 
 ![The shopping list, with a heading and a colour for each aisle](docs/courses-fr.jpg)
 
-The sorting happens in your browser and sends nothing out. An item in the wrong aisle? Add your word in the options of the card, for example `kombucha = Drinks`.
+The card knows about 800 words and 600 brands sold in France. The sorting happens in your browser and sends nothing out. An item in the wrong aisle? Add your word in the options of the card, for example `kombucha = Drinks`.
 
 ## Notifications for each person
 
