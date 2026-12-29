@@ -18,6 +18,7 @@ MAX_KEYS = 1000
 MAX_WORDS = 50
 MAX_WORD_LENGTH = 60
 MAX_CUSTOM = 50
+MAX_SLUG = 100  # the commands accept keys of 120 characters
 
 # Every alert starts on, for everyone; only the restrictions start off.
 _OFF_BY_DEFAULT = re.compile(r"\.(absent|humain)$")
@@ -120,7 +121,7 @@ class Preferences:
     @callback
     def register_custom(self, name: str) -> str:
         """Return the key of an alert sent by an automation, and list it."""
-        key = f"perso.{slugify(name)}"
+        key = f"perso.{slugify(name)[:MAX_SLUG]}"
         if key not in self.custom:
             if len(self.custom) >= MAX_CUSTOM:
                 raise PreferenceError(f"More than {MAX_CUSTOM} different alerts")

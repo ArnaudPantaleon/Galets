@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2
+
+Fixes from a full security review:
+
+- An appointment or a device whose name is an order of the phone app, such as `command_screen_on`, is now shown instead of obeyed.
+- The daily summary of low batteries only names the devices each person may see.
+- Outside temperatures accept numbers only.
+- Custom alerts with a very long name can be turned off.
+
 ## 0.4.1
 
 - The shopping list knows about 800 words and 600 brands sold in France.

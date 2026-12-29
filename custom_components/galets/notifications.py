@@ -77,6 +77,16 @@ def _plain(text: str) -> str:
     return "".join(c for c in decomposed if not unicodedata.combining(c)).lower()
 
 
+def _outside(name: str) -> str:
+    """Quote a name that the phone app would obey instead of showing.
+
+    A whole message such as "command_screen_on" is an order for the app, and an
+    appointment may come from anyone's invitation.
+    """
+    order = re.fullmatch(r"\s*(\w+_\w+|tts)\s*", name, re.IGNORECASE)
+    return f"« {name.strip()} »" if order else name
+
+
 class Notifier:
     """The notification engine."""
 
@@ -234,9 +244,13 @@ class Notifier:
         human_key: str | None = None,
         words: str = "",
         entities: tuple[str, ...] = (),
+        lines: dict[str, str] | None = None,
         page: str | None = "securite",
     ) -> int:
-        """Send to everyone who wants this alert; return the number of devices."""
+        """Send to everyone who wants this alert; return the number of devices.
+
+        With lines (entity: text), each person gets those they may read.
+        """
         prefs = self.preferences
         text = _plain(words)
         sent: set[str] = set()
@@ -268,6 +282,14 @@ class Notifier:
                 )
             ):
                 continue
+            if lines is not None:
+                message = ", ".join(
+                    line
+                    for entity_id, line in lines.items()
+                    if user.permissions.check_entity(entity_id, POLICY_READ)
+                )
+                if not message:
+                    continue
             payload = dict(data or {})
             if page is not None:
                 payload["url"] = payload["clickAction"] = (
@@ -365,7 +387,7 @@ class Notifier:
                 self.async_send(
                     "sabotage",
                     self._t("tamper"),
-                    name,
+                    _outside(name),
                     {**VIBRATE, "channel": self._t("channel_security")},
                     entities=(state.entity_id,),
                 ),
@@ -491,7 +513,7 @@ class Notifier:
             self.async_send(
                 "sonnette",
                 self._t("ringing"),
-                name,
+                _outside(name),
                 {
                     **URGENT,
                     "channel": self._t("channel_doorbell"),
@@ -626,7 +648,7 @@ class Notifier:
         """Daily summary of the low batteries."""
         registry = er.async_get(self.hass)
         threshold = self._threshold()
-        low: dict[str, str] = {}
+        low: dict[str, tuple[str, str]] = {}
         for state in self.hass.states.async_all("sensor"):
             if state.attributes.get(ATTR_DEVICE_CLASS) != "battery":
                 continue
@@ -639,17 +661,18 @@ class Notifier:
                 continue
             if level <= threshold:
                 key, name = self._describe(state)
-                low.setdefault(key, f"{name} {level:.0f} %")
+                low.setdefault(key, (state.entity_id, f"{name} {level:.0f} %"))
         if low:
             await self.async_send(
                 "batterie",
                 self._t("batteries"),
-                ", ".join(low.values()),
+                "",
                 {
                     **URGENT,
                     "channel": self._t("channel_security"),
                     "tag": "galets-piles",
                 },
+                lines=dict(low.values()),
                 page="accueil",
             )
 
@@ -749,7 +772,11 @@ class Notifier:
                 )
             elif "T" not in event["start"]:
                 await self._remind(
-                    "rdv.veille", self._t("tomorrow"), summary, summary, calendar
+                    "rdv.veille",
+                    self._t("tomorrow"),
+                    _outside(summary),
+                    summary,
+                    calendar,
                 )
 
     # --- other events ---
@@ -762,7 +789,7 @@ class Notifier:
         await self.async_send(
             "minuteur",
             self._t("timer"),
-            state.name if state else self._t("ready"),
+            _outside(state.name) if state else self._t("ready"),
             {**URGENT, "channel": "alarm_stream", "tag": "galets-minuteur"},
             entities=(entity_id,),
             page="accueil",

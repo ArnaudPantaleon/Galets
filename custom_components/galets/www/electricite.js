@@ -283,7 +283,7 @@ import { tr, LIEU, FR } from "./langue.js";
       ]).then((reponses) => {
         reponses.forEach((r) => r?.daily?.time.forEach((d, i) => {
           const t = r.daily.temperature_2m_mean[i];
-          if (t !== null) this._temps.set(d, t);
+          if (Number.isFinite(t)) this._temps.set(String(d), t); // rien d'autre qu'un nombre ne vient de l'extérieur
         }));
         if (this._a) this._dessiner();
       });

@@ -271,3 +271,43 @@ async def test_names_with_braces_are_plain_text(hass, home):
     await home.settle()
     home.sensor("binary_sensor.x", "door", "on", device="{time.__class__} {0}")
     assert [x[1] for x in await home.settle()] == ["{time.__class__} {0} : ouverture"]
+
+
+async def test_low_batteries_respect_rights(hass, home):
+    """The daily summary only names what each person may see."""
+    home.sensor("sensor.pile_salon", "battery", "5", friendly_name="Salon")
+    home.sensor("sensor.pile_coffre", "battery", "3", friendly_name="Coffre")
+    await launch(home, everyone=True)
+    await home.person("nobody", home.nobody)
+    group = await hass.auth.async_get_group("system-users")
+    limited = MockUser(id="d" * 32, groups=[]).add_to_hass(hass)
+    limited.mock_policy({"entities": {"entity_ids": {"sensor.pile_salon": True}}})
+    await home.person("bob", limited)
+    assert group
+    await home.entry.runtime_data.notifier._batteries(dt_util.utcnow())
+    got = {x[0]: x[2] for x in await home.settle()}
+    assert set(got) == {"alice", "bob"}
+    assert "Coffre" in got["alice"] and "Salon" in got["alice"]
+    assert "Coffre" not in got["bob"] and "Salon" in got["bob"]
+
+
+@pytest.mark.parametrize("name", ["clear_notification", "command_screen_on", "request_location_update", "clear_badge", "TTS"])
+async def test_an_invitation_cannot_command_the_phone(hass, home, name):
+    """The phone app obeys some exact messages: a name from outside must never be one."""
+    await launch(home, calendars=["calendar.famille"])
+    notifier = home.entry.runtime_data.notifier
+    day = (dt_util.now() + timedelta(days=1)).date().isoformat()
+    with patch.object(notifier, "_events", AsyncMock(return_value=[("calendar.famille", {"start": day, "summary": name})])):
+        await notifier._day_before(dt_util.utcnow())
+    home.sensor("event.porte", "doorbell", dt_util.utcnow().isoformat(), event_type="ring", friendly_name=name)
+    got = await home.settle()
+    assert len(got) == 2 and all(name in x[2] and x[2] != name for x in got)
+
+
+async def test_every_custom_alert_can_be_turned_off(hass, home, hass_ws_client):
+    """A long name must still give a key that the card may change."""
+    await launch(home)
+    key = home.prefs.register_custom("警報" * 30)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "galets/notifications/set", "choice": {"key": key, "value": False}})
+    assert (await client.receive_json())["success"]
