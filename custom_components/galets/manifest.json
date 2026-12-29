@@ -5,6 +5,9 @@
     "calendar",
     "lovelace"
   ],
+  "categories": [
+    "messaging_notifications.push_notifications"
+  ],
   "codeowners": [
     "@ArnaudPantaleon"
   ],
