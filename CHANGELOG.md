@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.10
+
+- **Music**: choosing another player moves the music that is playing to it.
+
 ## 0.5.9
 
 - **New card, Music**: tap the field and say what you want to hear (or type it), then pick from the results to play it on a Music Assistant player.

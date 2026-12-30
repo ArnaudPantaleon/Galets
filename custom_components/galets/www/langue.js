@@ -23,6 +23,7 @@ export const FR = langue.startsWith("fr");
 export const LIEU = FR ? "fr-FR" : langue.startsWith("en") ? langue : "en";
 
 const EN = {
+  "La musique n’a pas pu changer de lecteur. Réessaie.": "The music could not be moved to that player. Try again.",
   "Touche le champ et dis ce que tu veux écouter.": "Tap the field and say what you want to hear.",
   "Écrire au clavier": "Type with the keyboard",
   "Dicter": "Dictate",

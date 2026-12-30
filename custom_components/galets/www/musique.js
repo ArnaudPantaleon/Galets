@@ -103,9 +103,11 @@ import { tr } from "./langue.js";
       this.choix = el("select");
       this.choix.setAttribute("aria-label", tr("Lecteur"));
       this.choix.addEventListener("change", () => {
+        const ancien = this.lecteur;
         this.lecteur = this.choix.value;
         try { localStorage.setItem(MEMOIRE, this.lecteur); } catch { /* stockage refusé */ }
         this.etatLecteur();
+        this.deplacer(ancien, this.lecteur);
       });
       this.cours = el("div", "cours");
       const texte = el("div");
@@ -120,6 +122,16 @@ import { tr } from "./langue.js";
       carte.append(form, this.choix, this.cours, this.message, this.resultats);
       root.append(el("style", "", CSS), carte);
       SURFACES.add(this);
+    }
+    /* la musique en cours suit le lecteur choisi */
+    async deplacer(source, cible) {
+      const etat = this._hass.states[source]?.state;
+      if (source === cible || !["playing", "paused", "buffering"].includes(etat)) return;
+      try {
+        await this._hass.callService("music_assistant", "transfer_queue", { source_player: source, auto_play: etat !== "paused" }, { entity_id: cible });
+      } catch {
+        this.dire(tr("La musique n’a pas pu changer de lecteur. Réessaie."));
+      }
     }
     etatLecteur() {
       const e = this._hass.states[this.lecteur];
