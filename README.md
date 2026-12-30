@@ -57,6 +57,12 @@ Pour changer le fond d'une seule page, choisissez les pierres ou les halos dans 
 
 ![Interrupteurs, énergie, températures et humidité](docs/devices-fr.png)
 
+## De la musique, et le quotidien
+
+![Les cartes Musique, Minuteur, Électricité et Déchèterie](docs/everyday-fr.jpg)
+
+**Musique** (avec Music Assistant) : touchez le micro et dites ce que vous voulez écouter, ou écrivez-le. Le son sort de l’appareil que vous tenez, ou du lecteur de votre choix, avec une barre de progression et les contrôles. **Minuteur** avec la cuisson des œufs, **Électricité** d’après votre compteur Linky (myEnedis) et **Déchèterie** avec ses horaires d’ouverture.
+
 ## Des courses rangées par rayon
 
 ![La liste de courses, avec un titre et une couleur par rayon](docs/courses-fr.jpg)

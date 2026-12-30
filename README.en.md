@@ -57,6 +57,12 @@ To change the background of a single page, choose the stones or the halos in **M
 
 ![Switches, energy, temperatures and humidity](docs/devices.png)
 
+## Music and everyday life
+
+![The Music, Timer, Electricity and Recycling center cards](docs/everyday.jpg)
+
+**Music** (with Music Assistant): tap the microphone and say what you want to hear, or type it. It plays on the device in your hand, or on the player you choose, with a progress bar and controls. **Timer** with egg cooking, **Electricity** from a Linky meter (myEnedis, France) and **Recycling center** with its opening hours.
+
 ## Shopping sorted by aisle
 
 ![The shopping list, with a heading and a colour for each aisle](docs/courses-fr.jpg)
