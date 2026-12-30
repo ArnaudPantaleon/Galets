@@ -16,7 +16,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;color:#fff;
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;-webkit-tap-highlight-color:transparent}
 button:focus-visible,[role=button]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .blob{flex:none;display:grid;place-items:center;width:42px;height:42px;background:var(--accent);
-  border-radius:62% 38% 55% 45%/48% 55% 45% 52%;animation:morph var(--tempo,6s) ease-in-out infinite}
+  border-radius:62% 38% 55% 45%/48% 55% 45% 52%;animation:morph var(--tempo,6s) steps(30) infinite}
 @keyframes arrive{from{opacity:0;transform:translateY(14px) scale(.94)}}
 /* en attente de la première réponse d'un appareil : la carte pulse, son icône tourne */
 :host([attente]) ha-card{animation:attente 1.2s ease-in-out infinite}
@@ -1569,10 +1569,10 @@ for (const [name, card] of Object.entries({
     #galets-aurore{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden;mix-blend-mode:screen;opacity:.26}
     #galets-aurore i{position:absolute;width:80vmax;height:80vmax;border-radius:50%;
       background:radial-gradient(closest-side,var(--c),transparent);will-change:transform;
-      animation:galets-derive var(--d) ease-in-out infinite alternate}
-    #galets-aurore i:nth-child(1){left:-30vmax;top:-30vmax;--d:17s;--x:45vw;--y:30vh}
-    #galets-aurore i:nth-child(2){right:-35vmax;top:10vh;--d:23s;--x:-40vw;--y:35vh}
-    #galets-aurore i:nth-child(3){left:15vw;bottom:-45vmax;--d:29s;--x:30vw;--y:-35vh}
+      animation:galets-derive var(--d) steps(var(--pas)) infinite alternate}
+    #galets-aurore i:nth-child(1){left:-30vmax;top:-30vmax;--d:17s;--pas:170;--x:45vw;--y:30vh}
+    #galets-aurore i:nth-child(2){right:-35vmax;top:10vh;--d:23s;--pas:230;--x:-40vw;--y:35vh}
+    #galets-aurore i:nth-child(3){left:15vw;bottom:-45vmax;--d:29s;--pas:290;--x:30vw;--y:-35vh}
     @keyframes galets-derive{to{transform:translate(var(--x),var(--y)) scale(1.25)}}
     @media (prefers-reduced-motion:reduce){#galets-aurore i{animation:none}}`;
   const couche = document.createElement('div');

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4
+
+- Lighter animations: snow drawn at 30 frames per second, background glows and card icons move in small steps.
+
 ## 0.6.3
 
 - **Loading animation**: while a device has not answered yet (after a restart, for example), its card pulses until the state arrives. After 90 seconds it shows the device as offline.

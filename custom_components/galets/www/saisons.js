@@ -103,10 +103,11 @@ function allumer(){
 }
 function image(n){
   boucle=requestAnimationFrame(image);
+  if(n-avant<30)return; /* 30 images par seconde suffisent */
   const dt=Math.min(.05,(n-avant)/1000||0);
   avant=n;
   if(cv.clientWidth!==W||cv.clientHeight!==H){
-    const refaire=cv.clientWidth!==W,d=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);
+    const refaire=cv.clientWidth!==W,d=Math.min(devicePixelRatio||1,1.5);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);
     if(refaire){grains=Array.from({length:Math.round(W*H/SAISONS[S].n)},()=>grain(alea(0,H)));tas=surfaces()}
   }
   x.clearRect(0,0,W,H);
