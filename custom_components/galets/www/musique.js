@@ -31,8 +31,9 @@ import { tr } from "./langue.js";
     .lecteur ha-icon:first-child{left:16px}.lecteur ha-icon:last-child{right:20px}
     select{appearance:none;-webkit-appearance:none;height:44px;max-width:100%;padding:0 56px 0 46px;font-size:15px;font-weight:700;background:transparent;border:0;outline:none;cursor:pointer;text-overflow:ellipsis}
     option{background:#1c1c24;color:#fff;font-weight:500}
-    .cours{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:24px 16px;background:rgba(0,0,0,.34)}
-    .cours div{flex:1;min-width:0}
+    .cours{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 8px 8px 8px;border-radius:24px 16px;background:rgba(0,0,0,.34)}
+    .cours .boutons{display:flex;gap:6px;margin-left:auto}
+    .cours .texte{flex:1 1 90px;min-width:0;padding-left:8px}
     b,small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     b{font-size:14px}small{font-size:12px;opacity:.8}
     h3{margin:4px 4px 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;opacity:.8}
@@ -217,13 +218,15 @@ import { tr } from "./langue.js";
       fleche.setAttribute("icon", "mdi:chevron-down");
       this.etiquette.append(this.dessin, this.choix, fleche);
       this.cours = el("div", "cours");
-      const texte = el("div");
+      const texte = el("div", "texte");
       this.titre = el("b"); this.artiste = el("small");
       texte.append(this.titre, this.artiste);
       const agir = (service) => () => this._hass.callService("media_player", service, { entity_id: this.lecteur });
       this.pause = this.bouton("rond", "mdi:play-pause", tr("Lecture ou pause"), agir("media_play_pause"));
-      this.cours.append(texte, this.bouton("rond", "mdi:skip-previous", tr("Précédent"), agir("media_previous_track")), this.pause,
+      const boutons = el("div", "boutons");
+      boutons.append(this.bouton("rond", "mdi:skip-previous", tr("Précédent"), agir("media_previous_track")), this.pause,
         this.bouton("rond", "mdi:skip-next", tr("Suivant"), agir("media_next_track")));
+      this.cours.append(texte, boutons);
       this.resultats = el("div");
       this.message = el("div", "msg", INVITE);
       carte.append(form, this.etiquette, this.cours, this.message, this.resultats);
@@ -283,6 +286,9 @@ import { tr } from "./langue.js";
       this.cours.hidden = !a.media_title || !["playing", "paused", "buffering"].includes(e.state);
       this.titre.textContent = a.media_title ?? "";
       this.artiste.textContent = a.media_artist ?? "";
+      /* pendant la lecture, le choix du lecteur rejoint le bandeau : on voit où ça joue */
+      if (this.cours.hidden) { if (this.etiquette.parentNode === this.cours) this.cours.before(this.etiquette); }
+      else if (this.etiquette.parentNode !== this.cours) this.cours.prepend(this.etiquette);
     }
     dire(texte) { this.message.textContent = texte; this.message.hidden = !texte; }
     async chercher(force) {

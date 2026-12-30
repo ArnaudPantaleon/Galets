@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.17
+
+- **Music**: while something plays, the player choice sits in the now-playing strip, next to the artist and the buttons.
+
 ## 0.5.16
 
 - **Music**: the lock screen shows the cover and the real length and position of the track.
