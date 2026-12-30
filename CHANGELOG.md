@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.18
+
+- **Music**: the progress bar of the lock screen can be tapped to jump in the track, and the counter waits for the sound to start.
+
 ## 0.5.17
 
 - **Music**: while something plays, the player choice sits in the now-playing strip, next to the artist and the buttons.

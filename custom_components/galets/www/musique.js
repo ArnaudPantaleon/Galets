@@ -98,13 +98,24 @@ import { tr } from "./langue.js";
       session.playbackState = joue ? "playing" : "paused";
       /* sans cela, le téléphone affiche la durée du son silencieux qui maintient la lecture */
       const temps = lecteur.trackProgress;
+      /* nouveau titre annoncé mais pas encore de son : le compteur attend à zéro */
+      if ((lecteur.scheduler?.measureBufferedPlaybackRunwaySec?.() ?? 1) > 0) ici.entendu = piste.title;
+      const attend = joue && ici.entendu !== piste.title;
       if (temps?.durationMs > 0) {
-        try { session.setPositionState({ duration: temps.durationMs / 1000, position: Math.min(Math.max(temps.positionMs, 0), temps.durationMs) / 1000, playbackRate: 1 }); } catch { /* valeurs refusées */ }
+        const position = attend ? 0 : Math.min(Math.max(temps.positionMs, 0), temps.durationMs) / 1000;
+        try { session.setPositionState({ duration: temps.durationMs / 1000, position, playbackRate: attend ? 0.0001 : 1 }); } catch { /* valeurs refusées */ }
       }
     }
     for (const [bouton, commande] of [["play", "play"], ["pause", "pause"], ["previoustrack", "previous"], ["nexttrack", "next"]]) {
       try { session.setActionHandler(bouton, commandes.includes(commande) ? () => lecteur.sendCommand(commande) : null); } catch { /* bouton inconnu de ce navigateur */ }
     }
+    /* toucher la barre de progression : Music Assistant saute à cet endroit du titre */
+    try {
+      session.setActionHandler("seekto", ({ seekTime }) => {
+        const hass = document.querySelector("home-assistant")?.hass ?? ici.hass;
+        hass.callService("media_player", "media_seek", { entity_id: entiteDe(hass, ici.nom), seek_position: seekTime });
+      });
+    } catch { /* barre fixe sur ce navigateur */ }
   }
   function preparer(hass) {
     return (window.galetsIci ??= (async () => {
@@ -115,7 +126,7 @@ import { tr } from "./langue.js";
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
       const ici = { ne: Date.now(), nom: navigateur(), hass };
       /* la position et la pochette arrivent après coup : on les rafraîchit */
-      ici.rafraichir = setInterval(() => annoncer(ici), 3000);
+      ici.rafraichir = setInterval(() => annoncer(ici), 1000);
       ici.lecteur = new SendspinPlayer({ url: url.href, clientName: ici.nom, storage: RANGEMENT, productName: "Galets", manufacturer: "Galets", codecs: ["flac", "pcm"], onStateChange: (etat) => { ici.etat = etat; annoncer(ici); },
         /* jamais de nouvel essai avec la même adresse : après un redémarrage de Home Assistant sa signature ne vaut plus rien */
         reconnect: { maxAttempts: 0, onExhausted: () => { ici.perdu = true; clearInterval(ici.rafraichir); window.galetsIci = undefined; ici.lecteur.destroy(); } } });
