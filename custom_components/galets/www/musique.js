@@ -96,6 +96,14 @@ import { tr } from "./langue.js";
     return trouvees.find((id) => hass.states[id] && hass.states[id].state !== "unavailable");
   };
 
+  /* le dessin de « Cet appareil » : téléphone, tablette ou ordinateur */
+  const dessinDIci = () => {
+    const ua = navigator.userAgent;
+    const tactile = /Android|iPhone|iPad/.test(ua) || (/Mac OS/.test(ua) && navigator.maxTouchPoints > 1);
+    if (!tactile) return "mdi:monitor";
+    return Math.min(screen.width, screen.height) >= 600 ? "mdi:tablet" : "mdi:cellphone";
+  };
+
   class GaletsMusique extends HTMLElement {
     static getStubConfig() { return {}; }
     static getConfigForm() {
@@ -128,7 +136,7 @@ import { tr } from "./langue.js";
       }
       this.etiquette.hidden = !!this.config.player;
       this.choix.value = this.choisi;
-      this.dessin.setAttribute("icon", this.choisi === ICI ? "mdi:cellphone-sound" : "mdi:speaker");
+      this.dessin.setAttribute("icon", this.choisi === ICI ? dessinDIci() : "mdi:speaker");
       /* le navigateur se prépare à l'avance : le son doit être débloqué au moment même du toucher */
       if (!this.config.player && this.choisi === ICI && !this.natif) this.preparerIci();
       this.etatLecteur();

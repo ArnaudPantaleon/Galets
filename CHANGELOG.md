@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.14
+
+- **Music**: the icon of "This device" shows a phone, a tablet or a computer.
+
 ## 0.5.13
 
 - **Music**: the player label has an icon and more room around its arrow.
