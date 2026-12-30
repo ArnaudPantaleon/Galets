@@ -1,52 +1,11 @@
 # Changelog
 
-## 0.5.19
+## 0.6.0
 
-- **Music**: a progress bar in the card, tap or drag it to jump in the track.
-
-## 0.5.18
-
-- **Music**: the progress bar of the lock screen can be tapped to jump in the track, and the counter waits for the sound to start.
-
-## 0.5.17
-
-- **Music**: while something plays, the player choice sits in the now-playing strip, next to the artist and the buttons.
-
-## 0.5.16
-
-- **Music**: the lock screen shows the cover and the real length and position of the track.
-- **Music**: after a restart of Home Assistant, a page left open no longer retries the sound relay with an expired address.
-
-## 0.5.15
-
-- **Music**: in a browser, the lock screen and notifications show the track, with previous, pause and next buttons.
-
-## 0.5.14
-
-- **Music**: the icon of "This device" shows a phone, a tablet or a computer.
-
-## 0.5.13
-
-- **Music**: the player label has an icon and more room around its arrow.
-
-- **Music**: playing on "This device" from a browser now starts. Music Assistant gives the player its own identifier, so the card finds it by its name.
-
-## 0.5.12
-
-- **Music**: "This device" is always offered and selected by default. A browser that is not already a Music Assistant player plays the sound itself; Home Assistant relays it, so it also works over https. Uses [sendspin-js](https://github.com/Sendspin/sendspin-js) (Apache-2.0).
-
-## 0.5.11
-
-- **Music**: on an Android tablet or phone, its own player is selected by default when it carries the device model in its name.
-- **Music**: screens that cannot play music are no longer listed as players.
-
-## 0.5.10
-
-- **Music**: choosing another player moves the music that is playing to it.
-
-## 0.5.9
-
-- **New card, Music**: tap the field and say what you want to hear (or type it), then pick from the results to play it on a Music Assistant player.
+- **New card, Music**: tap the field and say what you want to hear (or type it), then pick from the results. It needs Music Assistant.
+- **This device** is the default player: a browser plays the sound itself, relayed by Home Assistant (with [sendspin-js](https://github.com/Sendspin/sendspin-js), Apache-2.0). Another player can be chosen at any time, and the music moves to it.
+- **Now playing**: title, artist, buttons, and a progress bar to jump in the track.
+- **Lock screen and notifications** (in a browser): cover, position, previous, pause and next.
 - The video background starts again when the app comes back to the foreground.
 
 ## 0.5.8
