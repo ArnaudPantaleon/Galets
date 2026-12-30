@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.9
+
+- **New card, Music**: tap the field and say what you want to hear (or type it), then pick from the results to play it on a Music Assistant player.
+- The video background starts again when the app comes back to the foreground.
+
 ## 0.5.8
 
 - **Timer**: the card follows the theme like the others, and the durations fit on one line.

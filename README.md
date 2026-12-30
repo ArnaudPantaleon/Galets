@@ -116,7 +116,7 @@ Chaque carte se règle avec l'éditeur visuel de Home Assistant, sans YAML.
 | La maison | Titre, Tuile, Présence, Prochaines heures, Cadre pour une caméra ou une autre carte |
 | La sécurité | Alarme, Sirènes, Caméras automatiques, Chronologie des vidéos, Fenêtre de sonnette |
 | Les appareils | Liste automatique de capteurs, À surveiller, Batterie, Mises à jour |
-| Le quotidien | Agenda, Liste de courses, Minuteur, Déchèterie, Électricité |
+| Le quotidien | Agenda, Liste de courses, Minuteur, Déchèterie, Électricité, Musique |
 | Vos réglages | Mes notifications, Mon fond |
 
 ## Dans vos automatisations

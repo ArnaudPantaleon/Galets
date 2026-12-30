@@ -1,0 +1,275 @@
+/** Carte « Galets » : chercher une musique (à la voix ou au clavier) et la lancer sur un lecteur Music Assistant. */
+import { tr } from "./langue.js";
+(() => {
+  const SURFACES = (window.galetsSurfaces ??= new Set());
+  const MEMOIRE = "galets_musique_lecteur";
+  const GROUPES = [["tracks", tr("Titres")], ["artists", tr("Artistes")], ["albums", tr("Albums")], ["playlists", tr("Listes de lecture")], ["radio", tr("Radios")]];
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const CSS = `
+    :host{display:block;font-family:Montserrat,var(--paper-font-body1_-_font-family,sans-serif);color:#fff}
+    ha-card{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px;color:#fff;border-radius:30px 18px 28px 20px;
+      background:linear-gradient(155deg,rgba(28,28,36,.58),rgba(20,20,28,.42));
+      backdrop-filter:blur(16px) saturate(145%);-webkit-backdrop-filter:blur(16px) saturate(145%);
+      border:1px solid rgba(255,255,255,.14);border-top-color:rgba(255,255,255,.24);
+      box-shadow:0 8px 24px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.08)}
+    button,input,select{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+    button{border:0;background:none;padding:0;cursor:pointer;text-align:left}
+    form{display:flex;gap:8px;margin:0}
+    input{flex:1;min-width:0;height:52px;padding:0 20px;font-size:17px;border-radius:26px 18px 26px 18px;
+      background:rgba(0,0,0,.38);border:1px solid rgba(255,255,255,.2);outline:none}
+    input:focus{border-color:var(--primary-color,#f472b6)}
+    input::placeholder{color:rgba(255,255,255,.65)}
+    .rond{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:56% 44% 50% 50%/48% 52% 48% 52%;background:rgba(0,0,0,.38)}
+    .micro{background:color-mix(in srgb,var(--primary-color,#f472b6) 75%,#000)}
+    .micro.actif{animation:ecoute 1s ease-in-out infinite}
+    @keyframes ecoute{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--primary-color,#f472b6) 40%,transparent)}}
+    @media (prefers-reduced-motion:reduce){.micro.actif{animation:none;box-shadow:0 0 0 4px #fff}}
+    select{height:36px;padding:0 12px;border-radius:18px;background:#1c1c24;border:1px solid rgba(255,255,255,.2);justify-self:start}
+    .cours{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:24px 16px;background:rgba(0,0,0,.34)}
+    .cours div{flex:1;min-width:0}
+    b,small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    b{font-size:14px}small{font-size:12px;opacity:.8}
+    h3{margin:4px 4px 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;opacity:.8}
+    .grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+    .r{display:flex;align-items:center;gap:10px;min-width:0;padding:6px 10px 6px 6px;border-radius:18px;background:rgba(0,0,0,.3)}
+    .r>div:last-child{flex:1;min-width:0}
+    .r:active{transform:scale(.98)}
+    .r[data-etat]{box-shadow:inset 0 0 0 2px var(--primary-color,#f472b6)}
+    .i{flex:none;width:52px;height:52px;border-radius:14px;background:rgba(255,255,255,.1) center/cover;display:grid;place-items:center}
+    .artists .i{border-radius:56% 44% 50% 50%/48% 52% 48% 52%}
+    .msg{font-size:14px;opacity:.85;padding:4px 6px}
+    [hidden]{display:none!important}`;
+
+  /* envoie le micro par paquets ; chargé dans le fil audio du navigateur */
+  const CAPTEUR = `registerProcessor("galets-micro",class extends AudioWorkletProcessor{constructor(){super();this.t=[];this.n=0}
+    process(e){const c=e[0][0];if(c){this.t.push(c.slice());this.n+=c.length;if(this.n>=1600){const s=new Int16Array(this.n);let i=0;
+    for(const b of this.t)for(const v of b)s[i++]=Math.max(-1,Math.min(1,v))*32767;this.port.postMessage(s,[s.buffer]);this.t=[];this.n=0}}return true}})`;
+  const INVITE = tr("Touche le champ et dis ce que tu veux écouter.");
+
+  class GaletsMusique extends HTMLElement {
+    static getStubConfig() { return {}; }
+    static getConfigForm() {
+      return {
+        schema: [{ name: "player", selector: { entity: { domain: "media_player", integration: "music_assistant" } } }],
+        computeLabel: () => tr("Lecteur"),
+      };
+    }
+    setConfig(config) { this.config = config; }
+    getCardSize() { return 8; }
+    getGridOptions() { return { columns: "full", rows: "auto" }; }
+    set hass(hass) {
+      this._hass = hass;
+      if (!this.shadowRoot) this.construire();
+      const lecteurs = Object.values(hass.entities ?? {}).filter((e) => e.platform === "music_assistant" && e.entity_id.startsWith("media_player.") && !e.hidden)
+        .map((e) => e.entity_id).filter((id) => hass.states[id] && hass.states[id].state !== "unavailable").sort();
+      let garde; try { garde = localStorage.getItem(MEMOIRE); } catch { /* stockage refusé */ }
+      this.lecteur = this.config.player || [this.lecteur, garde].find((id) => lecteurs.includes(id)) || lecteurs[0];
+      const cle = lecteurs.map((id) => `${id}:${hass.states[id].attributes.friendly_name}`).join();
+      if (cle !== this.cleLecteurs) {
+        this.cleLecteurs = cle;
+        this.choix.replaceChildren(...lecteurs.map((id) => Object.assign(el("option", "", hass.states[id].attributes.friendly_name || id), { value: id })));
+      }
+      this.choix.hidden = !!this.config.player || lecteurs.length < 2;
+      if (this.lecteur) this.choix.value = this.lecteur;
+      this.etatLecteur();
+    }
+    bouton(cls, icone, label, action) {
+      const b = el("button", cls);
+      b.type = "button";
+      b.setAttribute("aria-label", label);
+      const i = document.createElement("ha-icon");
+      i.setAttribute("icon", icone);
+      b.append(i);
+      if (action) b.addEventListener("click", action);
+      return b;
+    }
+    construire() {
+      const root = this.attachShadow({ mode: "open" });
+      const carte = el("ha-card");
+      const form = el("form");
+      this.champ = el("input");
+      Object.assign(this.champ, { type: "search", readOnly: true, placeholder: tr("Artiste, titre, album…"), enterKeyHint: "search", autocomplete: "off" });
+      this.champ.setAttribute("aria-label", tr("Chercher une musique"));
+      /* la recherche part toute seule quand on arrête d'écrire ou de dicter */
+      this.champ.addEventListener("input", () => { clearTimeout(this.attente); this.attente = setTimeout(() => this.chercher(), 900); });
+      /* toucher le champ : on écoute ; le clavier ne s'ouvre que par son bouton */
+      this.champ.addEventListener("click", () => { if (this.champ.readOnly) this.ecouter(); });
+      this.champ.addEventListener("blur", () => { this.champ.readOnly = true; });
+      form.addEventListener("submit", (e) => { e.preventDefault(); this.champ.blur(); this.chercher(true); });
+      const effacer = this.bouton("rond", "mdi:close", tr("Effacer"), () => { this.arreter(); this.champ.value = ""; this.chercher(); });
+      const clavier = this.bouton("rond", "mdi:keyboard", tr("Écrire au clavier"), () => { this.arreter(); this.champ.readOnly = false; this.champ.focus(); });
+      this.micro = this.bouton("rond micro", "mdi:microphone", tr("Dicter"), () => this.ecouter());
+      form.append(this.champ, effacer, clavier, this.micro);
+      this.choix = el("select");
+      this.choix.setAttribute("aria-label", tr("Lecteur"));
+      this.choix.addEventListener("change", () => {
+        this.lecteur = this.choix.value;
+        try { localStorage.setItem(MEMOIRE, this.lecteur); } catch { /* stockage refusé */ }
+        this.etatLecteur();
+      });
+      this.cours = el("div", "cours");
+      const texte = el("div");
+      this.titre = el("b"); this.artiste = el("small");
+      texte.append(this.titre, this.artiste);
+      const agir = (service) => () => this._hass.callService("media_player", service, { entity_id: this.lecteur });
+      this.pause = this.bouton("rond", "mdi:play-pause", tr("Lecture ou pause"), agir("media_play_pause"));
+      this.cours.append(texte, this.bouton("rond", "mdi:skip-previous", tr("Précédent"), agir("media_previous_track")), this.pause,
+        this.bouton("rond", "mdi:skip-next", tr("Suivant"), agir("media_next_track")));
+      this.resultats = el("div");
+      this.message = el("div", "msg", INVITE);
+      carte.append(form, this.choix, this.cours, this.message, this.resultats);
+      root.append(el("style", "", CSS), carte);
+      SURFACES.add(this);
+    }
+    etatLecteur() {
+      const e = this._hass.states[this.lecteur];
+      const a = e?.attributes ?? {};
+      this.cours.hidden = !a.media_title || !["playing", "paused", "buffering"].includes(e.state);
+      this.titre.textContent = a.media_title ?? "";
+      this.artiste.textContent = a.media_artist ?? "";
+    }
+    dire(texte) { this.message.textContent = texte; this.message.hidden = !texte; }
+    async chercher(force) {
+      clearTimeout(this.attente);
+      const nom = this.champ.value.trim();
+      if (!force && nom === this.dernier) return;
+      this.dernier = nom;
+      const tour = (this.tour = (this.tour ?? 0) + 1);
+      if (nom.length < 2) { this.resultats.replaceChildren(); this.dire(INVITE); return; }
+      this.dire(tr("Recherche…"));
+      try {
+        const fiche = await this._hass.callWS({ type: "config/entity_registry/get", entity_id: this.lecteur });
+        const { response } = await this._hass.callWS({ type: "call_service", domain: "music_assistant", service: "search",
+          service_data: { config_entry_id: fiche.config_entry_id, name: nom, limit: 6 }, return_response: true });
+        if (tour !== this.tour) return; // une recherche plus récente est partie
+        this.montrer(response);
+      } catch (erreur) {
+        if (tour !== this.tour) return;
+        this.dernier = undefined;
+        this.resultats.replaceChildren();
+        this.dire(this.lecteur ? tr("La recherche n’a pas abouti. Réessaie.") : tr("Aucun lecteur Music Assistant disponible."));
+      }
+    }
+    disconnectedCallback() { this.arreter(); }
+    /* dictée : le son du micro part vers la reconnaissance vocale de Home Assistant (pipeline préféré) */
+    async ecouter() {
+      if (this.ecoute) { this.finDeParole(); return; } // deuxième toucher : « j'ai fini »
+      const e = (this.ecoute = { paquets: [] });
+      clearTimeout(this.attente);
+      this.champ.value = "";
+      this.champ.placeholder = tr("Je t’écoute…");
+      this.micro.classList.add("actif");
+      this.dire("");
+      try {
+        e.flux = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+        if (this.ecoute !== e) { e.flux.getTracks().forEach((p) => p.stop()); return; }
+        e.audio = new AudioContext({ sampleRate: 16000 });
+        const code = URL.createObjectURL(new Blob([CAPTEUR], { type: "text/javascript" }));
+        await e.audio.audioWorklet.addModule(code).finally(() => URL.revokeObjectURL(code));
+        const noeud = new AudioWorkletNode(e.audio, "galets-micro");
+        noeud.port.onmessage = ({ data }) => { e.paquets.push(data); this.envoyer(e); };
+        e.audio.createMediaStreamSource(e.flux).connect(noeud);
+        noeud.connect(e.audio.destination);
+        if (this.ecoute !== e) return;
+        e.stop = await this._hass.connection.subscribeMessage((m) => this.evenement(e, m),
+          { type: "assist_pipeline/run", start_stage: "stt", end_stage: "stt", input: { sample_rate: e.audio.sampleRate } }, { resubscribe: false });
+        if (this.ecoute !== e) { e.stop(); return; }
+        e.limite = setTimeout(() => this.finDeParole(), 10000);
+      } catch {
+        if (this.ecoute !== e) return;
+        this.arreter();
+        this.dire(tr("Micro indisponible : autorise-le pour cette page, ou écris au clavier."));
+      }
+    }
+    envoyer(e) {
+      if (e.canal === undefined) return; // en attente du serveur : les paquets sont gardés
+      for (const son of e.paquets.splice(0)) {
+        const trame = new Uint8Array(1 + son.byteLength);
+        trame[0] = e.canal;
+        trame.set(new Uint8Array(son.buffer), 1);
+        this._hass.connection.socket.send(trame);
+      }
+    }
+    couperMicro(e) {
+      e.flux?.getTracks().forEach((p) => p.stop());
+      e.audio?.close();
+      e.flux = e.audio = null;
+    }
+    finDeParole() {
+      const e = this.ecoute;
+      if (!e) return;
+      if (e.canal === undefined) { this.arreter(); this.dire(INVITE); return; }
+      clearTimeout(e.limite);
+      this.envoyer(e);
+      this._hass.connection.socket.send(new Uint8Array([e.canal]));
+      this.couperMicro(e);
+      e.canal = undefined;
+      e.paquets = [];
+      this.champ.placeholder = tr("Je cherche ce que tu as dit…");
+      e.limite = setTimeout(() => { this.arreter(); this.dire(tr("Je n’ai rien entendu. Réessaie.")); }, 20000);
+    }
+    evenement(e, { type, data }) {
+      if (this.ecoute !== e) return;
+      if (type === "run-start") { e.canal = data.runner_data.stt_binary_handler_id; this.envoyer(e); }
+      else if (type === "stt-vad-end") this.finDeParole();
+      else if (type === "stt-end") {
+        const texte = (data.stt_output?.text ?? "").trim().replace(/[.!?…]+$/, "").replace(/^(joue|mets|lance)(-moi)?\s+/i, "");
+        this.arreter();
+        this.champ.value = texte;
+        if (texte) this.chercher(true); else this.dire(tr("Je n’ai rien entendu. Réessaie."));
+      } else if (type === "error") { this.arreter(); this.dire(tr("Je n’ai rien entendu. Réessaie.")); }
+    }
+    arreter() {
+      const e = this.ecoute;
+      if (!e) return;
+      this.ecoute = null;
+      clearTimeout(e.limite);
+      this.couperMicro(e);
+      e.stop?.()?.catch?.(() => {});
+      this.champ.placeholder = tr("Artiste, titre, album…");
+      this.micro.classList.remove("actif");
+    }
+    montrer(reponse) {
+      const blocs = GROUPES.filter(([cle]) => reponse?.[cle]?.length).map(([cle, nom]) => {
+        const bloc = el("section", cle);
+        const grille = el("div", "grille");
+        grille.append(...reponse[cle].map((m) => this.ligne(m)));
+        bloc.append(el("h3", "", nom), grille);
+        return bloc;
+      });
+      this.resultats.replaceChildren(...blocs);
+      this.dire(blocs.length ? "" : tr("Rien trouvé."));
+    }
+    ligne(m) {
+      const b = el("button", "r");
+      b.type = "button";
+      const image = el("div", "i");
+      if (/^(https?:|\/)/.test(m.image ?? "")) image.style.backgroundImage = `url(${JSON.stringify(m.image)})`;
+      else { const i = document.createElement("ha-icon"); i.setAttribute("icon", "mdi:music-note"); image.append(i); }
+      const texte = el("div");
+      const sous = el("small", "", [m.artists?.map((a) => a.name).join(", "), m.album?.name].filter(Boolean).join(" · "));
+      texte.append(el("b", "", m.version ? `${m.name} (${m.version})` : m.name), sous);
+      b.append(image, texte);
+      b.addEventListener("click", () => this.lancer(m, b, sous));
+      return b;
+    }
+    async lancer(m, ligne, sous) {
+      if (ligne.dataset.etat) return;
+      const avant = sous.textContent;
+      ligne.dataset.etat = "envoi";
+      sous.textContent = tr("Lancement…"); // YouTube peut mettre une dizaine de secondes
+      try {
+        await this._hass.callService("music_assistant", "play_media", { media_id: m.uri, media_type: m.media_type, enqueue: "replace" }, { entity_id: this.lecteur });
+      } catch {
+        this.dire(tr("La lecture n’a pas démarré. Réessaie."));
+      }
+      sous.textContent = avant;
+      delete ligne.dataset.etat;
+    }
+  }
+
+  if (!customElements.get("galets-musique")) {
+    customElements.define("galets-musique", GaletsMusique);
+    (window.customCards ||= []).push({ type: "galets-musique", name: tr("Galets · Musique"), description: tr("Chercher une musique et la lancer sur un lecteur Music Assistant") });
+  }
+})();

@@ -11,6 +11,7 @@ import "./batterie.js";
 import "./electricite.js";
 import "./notifs.js";
 import "./fond.js";
+import "./musique.js";
 import "./editeur.js";
 import "./tableau.js";
 
