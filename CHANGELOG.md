@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.15
+
+- **Music**: in a browser, the lock screen and notifications show the track, with previous, pause and next buttons.
+
 ## 0.5.14
 
 - **Music**: the icon of "This device" shows a phone, a tablet or a computer.

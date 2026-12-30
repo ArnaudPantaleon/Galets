@@ -76,6 +76,23 @@ import { tr } from "./langue.js";
     setItem: (cle, valeur) => { try { localStorage.setItem(`galets2_${cle}`, valeur); } catch { /* stockage refusé */ } },
     removeItem: (cle) => { try { localStorage.removeItem(`galets2_${cle}`); } catch { /* stockage refusé */ } },
   };
+  /* écran verrouillé et notifications du téléphone : titre, pochette et boutons */
+  function annoncer(lecteur, etat) {
+    const session = navigator.mediaSession;
+    if (!session || !lecteur) return;
+    const piste = etat.serverState?.metadata;
+    const commandes = etat.serverState?.controller?.supported_commands ?? [];
+    const joue = etat.groupState?.playback_state ? etat.groupState.playback_state === "playing" : etat.isPlaying;
+    if (piste?.title) {
+      /* une pochette en http serait refusée par une page en https */
+      const image = piste.artwork_url?.startsWith(location.protocol) || piste.artwork_url?.startsWith("https:") ? [{ src: piste.artwork_url }] : [];
+      session.metadata = new MediaMetadata({ title: piste.title, artist: piste.artist ?? "", album: piste.album ?? "", artwork: image });
+      session.playbackState = joue ? "playing" : "paused";
+    }
+    for (const [bouton, commande] of [["play", "play"], ["pause", "pause"], ["previoustrack", "previous"], ["nexttrack", "next"]]) {
+      try { session.setActionHandler(bouton, commandes.includes(commande) ? () => lecteur.sendCommand(commande) : null); } catch { /* bouton inconnu de ce navigateur */ }
+    }
+  }
   function preparer(hass) {
     return (window.galetsIci ??= (async () => {
       const { SendspinPlayer } = await import("./sendspin.js");
@@ -84,7 +101,7 @@ import { tr } from "./langue.js";
       const url = new URL(hass.hassUrl(path), location.href);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
       const ici = { ne: Date.now(), nom: navigateur() };
-      ici.lecteur = new SendspinPlayer({ url: url.href, clientName: ici.nom, storage: RANGEMENT, productName: "Galets", manufacturer: "Galets", codecs: ["flac", "pcm"] });
+      ici.lecteur = new SendspinPlayer({ url: url.href, clientName: ici.nom, storage: RANGEMENT, productName: "Galets", manufacturer: "Galets", codecs: ["flac", "pcm"], onStateChange: (etat) => annoncer(ici.lecteur, etat) });
       return ici;
     })().catch((erreur) => { window.galetsIci = undefined; throw erreur; }));
   }
