@@ -24,7 +24,13 @@ import { tr } from "./langue.js";
     .micro.actif{animation:ecoute 1s ease-in-out infinite}
     @keyframes ecoute{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--primary-color,#f472b6) 40%,transparent)}}
     @media (prefers-reduced-motion:reduce){.micro.actif{animation:none;box-shadow:0 0 0 4px #fff}}
-    select{height:36px;padding:0 12px;border-radius:18px;background:#1c1c24;border:1px solid rgba(255,255,255,.2);justify-self:start}
+    .lecteur{position:relative;justify-self:start;display:flex;align-items:center;max-width:100%;border-radius:22px 16px 22px 16px;
+      background:color-mix(in srgb,var(--primary-color,#f472b6) 28%,rgba(0,0,0,.45));border:1px solid color-mix(in srgb,var(--primary-color,#f472b6) 55%,transparent)}
+    .lecteur:focus-within{border-color:#fff}
+    .lecteur ha-icon{position:absolute;pointer-events:none;--mdc-icon-size:20px}
+    .lecteur ha-icon:first-child{left:16px}.lecteur ha-icon:last-child{right:20px}
+    select{appearance:none;-webkit-appearance:none;height:44px;max-width:100%;padding:0 56px 0 46px;font-size:15px;font-weight:700;background:transparent;border:0;outline:none;cursor:pointer;text-overflow:ellipsis}
+    option{background:#1c1c24;color:#fff;font-weight:500}
     .cours{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:24px 16px;background:rgba(0,0,0,.34)}
     .cours div{flex:1;min-width:0}
     b,small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -56,7 +62,19 @@ import { tr } from "./langue.js";
   const navigateur = () => {
     const ua = navigator.userAgent;
     const systeme = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : "Linux";
-    return `Navigateur ${systeme}`;
+    /* un suffixe propre à ce navigateur : c'est par son nom qu'on le retrouve dans Home Assistant */
+    let marque; try { marque = localStorage.getItem("galets_musique_marque"); } catch { /* stockage refusé */ }
+    if (!marque) {
+      marque = Math.random().toString(36).slice(2, 6).toUpperCase();
+      try { localStorage.setItem("galets_musique_marque", marque); } catch { /* stockage refusé */ }
+    }
+    return `Navigateur ${systeme} ${marque}`;
+  };
+  /* identité rangée à part : un nom donné reste lié à une seule identité dans Music Assistant */
+  const RANGEMENT = {
+    getItem: (cle) => { try { return localStorage.getItem(`galets2_${cle}`); } catch { return null; } },
+    setItem: (cle, valeur) => { try { localStorage.setItem(`galets2_${cle}`, valeur); } catch { /* stockage refusé */ } },
+    removeItem: (cle) => { try { localStorage.removeItem(`galets2_${cle}`); } catch { /* stockage refusé */ } },
   };
   function preparer(hass) {
     return (window.galetsIci ??= (async () => {
@@ -65,15 +83,17 @@ import { tr } from "./langue.js";
       const { path } = await hass.callWS({ type: "auth/sign_path", path: "/api/galets/sendspin", expires: 86400 });
       const url = new URL(hass.hassUrl(path), location.href);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      const ici = { ne: Date.now() };
-      ici.lecteur = new SendspinPlayer({ url: url.href, clientName: navigateur(), productName: "Galets", manufacturer: "Galets", codecs: ["flac", "pcm"] });
+      const ici = { ne: Date.now(), nom: navigateur() };
+      ici.lecteur = new SendspinPlayer({ url: url.href, clientName: ici.nom, storage: RANGEMENT, productName: "Galets", manufacturer: "Galets", codecs: ["flac", "pcm"] });
       return ici;
     })().catch((erreur) => { window.galetsIci = undefined; throw erreur; }));
   }
-  /* l'entité que Home Assistant a créée pour ce navigateur */
-  const entiteDe = (hass, id) => {
-    const appareil = Object.values(hass.devices ?? {}).find((d) => d.identifiers?.some(([domaine, cle]) => domaine === "music_assistant" && cle === id));
-    return appareil && Object.values(hass.entities).find((e) => e.device_id === appareil.id && e.platform === "music_assistant" && e.entity_id.startsWith("media_player."))?.entity_id;
+  /* l'entité que Home Assistant a créée pour ce navigateur. Music Assistant lui donne son propre
+     identifiant : seul le nom annoncé permet de la reconnaître */
+  const entiteDe = (hass, nom) => {
+    const appareils = new Set(Object.values(hass.devices ?? {}).filter((d) => d.name === nom).map((d) => d.id));
+    const trouvees = Object.values(hass.entities ?? {}).filter((e) => appareils.has(e.device_id) && e.platform === "music_assistant" && e.entity_id.startsWith("media_player.")).map((e) => e.entity_id);
+    return trouvees.find((id) => hass.states[id] && hass.states[id].state !== "unavailable");
   };
 
   class GaletsMusique extends HTMLElement {
@@ -96,7 +116,7 @@ import { tr } from "./langue.js";
       /* « Cet appareil » d'abord : son lecteur Music Assistant s'il en a un (tablette), sinon le navigateur */
       this.natif = lecteurs.find((id) => ici(hass.states[id].attributes.friendly_name));
       this.tous = lecteurs;
-      const moi = window.galetsIci && this.idNavigateur ? entiteDe(hass, this.idNavigateur) : undefined;
+      const moi = this.nomNavigateur ? entiteDe(hass, this.nomNavigateur) : undefined;
       const autres = lecteurs.filter((id) => id !== this.natif && id !== moi);
       this.choisi = autres.includes(this.voulu) ? this.voulu : ICI;
       this.lecteur = this.config.player || (this.choisi === ICI ? this.natif || moi : this.choisi);
@@ -106,8 +126,9 @@ import { tr } from "./langue.js";
         this.choix.replaceChildren(Object.assign(el("option", "", tr("Cet appareil")), { value: ICI }),
           ...autres.map((id) => Object.assign(el("option", "", hass.states[id].attributes.friendly_name || id), { value: id })));
       }
-      this.choix.hidden = !!this.config.player;
+      this.etiquette.hidden = !!this.config.player;
       this.choix.value = this.choisi;
+      this.dessin.setAttribute("icon", this.choisi === ICI ? "mdi:cellphone-sound" : "mdi:speaker");
       /* le navigateur se prépare à l'avance : le son doit être débloqué au moment même du toucher */
       if (!this.config.player && this.choisi === ICI && !this.natif) this.preparerIci();
       this.etatLecteur();
@@ -148,6 +169,11 @@ import { tr } from "./langue.js";
         this.hass = this._hass;
         this.suivre(ancien);
       });
+      this.etiquette = el("div", "lecteur");
+      this.dessin = document.createElement("ha-icon");
+      const fleche = document.createElement("ha-icon");
+      fleche.setAttribute("icon", "mdi:chevron-down");
+      this.etiquette.append(this.dessin, this.choix, fleche);
       this.cours = el("div", "cours");
       const texte = el("div");
       this.titre = el("b"); this.artiste = el("small");
@@ -158,16 +184,16 @@ import { tr } from "./langue.js";
         this.bouton("rond", "mdi:skip-next", tr("Suivant"), agir("media_next_track")));
       this.resultats = el("div");
       this.message = el("div", "msg", INVITE);
-      carte.append(form, this.choix, this.cours, this.message, this.resultats);
+      carte.append(form, this.etiquette, this.cours, this.message, this.resultats);
       root.append(el("style", "", CSS), carte);
       SURFACES.add(this);
       modelePrecis?.then(() => this._hass && (this.hass = this._hass));
     }
     preparerIci() {
       preparer(this._hass).then((moi) => {
-        if (this.idNavigateur) return;
+        if (this.nomNavigateur) return;
         this.moi = moi;
-        this.idNavigateur = moi.lecteur.clientId;
+        this.nomNavigateur = moi.nom;
         this.hass = this._hass;
       }).catch(() => {});
     }
@@ -178,11 +204,11 @@ import { tr } from "./langue.js";
     async cible() {
       if (this.config.player || this.choisi !== ICI || this.natif) return this.lecteur;
       const moi = this.moi ?? (await preparer(this._hass));
-      if (Date.now() - moi.ne > 80000000 && !moi.lecteur.isConnected) { window.galetsIci = this.moi = this.idNavigateur = undefined; throw new Error("adresse périmée"); }
+      if (Date.now() - moi.ne > 80000000 && !moi.lecteur.isConnected) { window.galetsIci = this.moi = this.nomNavigateur = undefined; throw new Error("adresse périmée"); }
       if (!moi.lecteur.isConnected) await moi.lecteur.connect();
       for (let essai = 0; essai < 40; essai++) {
-        const id = entiteDe(this._hass, moi.lecteur.clientId);
-        if (id && this._hass.states[id] && this._hass.states[id].state !== "unavailable") {
+        const id = entiteDe(this._hass, moi.nom);
+        if (id) {
           this.lecteur = id;
           this.etatLecteur();
           return id;
@@ -350,8 +376,9 @@ import { tr } from "./langue.js";
       try {
         const lecteur = await this.cible();
         await this._hass.callService("music_assistant", "play_media", { media_id: m.uri, media_type: m.media_type, enqueue: "replace" }, { entity_id: lecteur });
-      } catch {
-        this.dire(tr("La lecture n’a pas démarré. Réessaie."));
+      } catch (erreur) {
+        console.warn("Galets musique", erreur);
+        this.dire(`${tr("La lecture n’a pas démarré. Réessaie.")} (${erreur?.message ?? erreur?.code ?? erreur})`);
       }
       sous.textContent = avant;
       delete ligne.dataset.etat;

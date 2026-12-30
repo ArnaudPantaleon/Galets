@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.13
+
+- **Music**: the player label has an icon and more room around its arrow.
+
+- **Music**: playing on "This device" from a browser now starts. Music Assistant gives the player its own identifier, so the card finds it by its name.
+
 ## 0.5.12
 
 - **Music**: "This device" is always offered and selected by default. A browser that is not already a Music Assistant player plays the sound itself; Home Assistant relays it, so it also works over https. Uses [sendspin-js](https://github.com/Sendspin/sendspin-js) (Apache-2.0).
