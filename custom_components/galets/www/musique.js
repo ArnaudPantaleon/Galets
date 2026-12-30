@@ -46,6 +46,12 @@ import { tr } from "./langue.js";
     for(const b of this.t)for(const v of b)s[i++]=Math.max(-1,Math.min(1,v))*32767;this.port.postMessage(s,[s.buffer]);this.t=[];this.n=0}}return true}})`;
   const INVITE = tr("Touche le champ et dis ce que tu veux écouter.");
 
+  /* modèle de l'appareil qui affiche la page (tablette ou téléphone Android) : son lecteur porte souvent ce nom */
+  const simple = (t) => String(t ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  let modele = simple(/Android [^;)]*; ([^;)]+?)(?: Build\/[^;)]*)?[;)]/.exec(navigator.userAgent)?.[1]);
+  const modelePrecis = navigator.userAgentData?.getHighEntropyValues?.(["model"]).then((v) => { modele = simple(v.model) || modele; }).catch(() => {});
+  const ici = (nom) => modele.length >= 4 && simple(nom).includes(modele);
+
   class GaletsMusique extends HTMLElement {
     static getStubConfig() { return {}; }
     static getConfigForm() {
@@ -61,9 +67,13 @@ import { tr } from "./langue.js";
       this._hass = hass;
       if (!this.shadowRoot) this.construire();
       const lecteurs = Object.values(hass.entities ?? {}).filter((e) => e.platform === "music_assistant" && e.entity_id.startsWith("media_player.") && !e.hidden)
-        .map((e) => e.entity_id).filter((id) => hass.states[id] && hass.states[id].state !== "unavailable").sort();
+        .map((e) => e.entity_id)/* sans type de lecteur, c'est un simple écran (tableau de bord affiché sur un Nest Hub) */
+        .filter((id) => hass.states[id]?.attributes.mass_player_type && hass.states[id].state !== "unavailable").sort();
       let garde; try { garde = localStorage.getItem(MEMOIRE); } catch { /* stockage refusé */ }
-      this.lecteur = this.config.player || [this.lecteur, garde].find((id) => lecteurs.includes(id)) || lecteurs[0];
+      /* par défaut : l'appareil qu'on a en main ; sinon le dernier lecteur choisi */
+      const local = lecteurs.find((id) => ici(hass.states[id].attributes.friendly_name));
+      const choisi = lecteurs.includes(this.voulu) ? this.voulu : undefined;
+      this.lecteur = this.config.player || choisi || local || (lecteurs.includes(garde) ? garde : lecteurs[0]);
       const cle = lecteurs.map((id) => `${id}:${hass.states[id].attributes.friendly_name}`).join();
       if (cle !== this.cleLecteurs) {
         this.cleLecteurs = cle;
@@ -104,7 +114,7 @@ import { tr } from "./langue.js";
       this.choix.setAttribute("aria-label", tr("Lecteur"));
       this.choix.addEventListener("change", () => {
         const ancien = this.lecteur;
-        this.lecteur = this.choix.value;
+        this.lecteur = this.voulu = this.choix.value;
         try { localStorage.setItem(MEMOIRE, this.lecteur); } catch { /* stockage refusé */ }
         this.etatLecteur();
         this.deplacer(ancien, this.lecteur);
@@ -122,6 +132,7 @@ import { tr } from "./langue.js";
       carte.append(form, this.choix, this.cours, this.message, this.resultats);
       root.append(el("style", "", CSS), carte);
       SURFACES.add(this);
+      modelePrecis?.then(() => this._hass && (this.hass = this._hass));
     }
     /* la musique en cours suit le lecteur choisi */
     async deplacer(source, cible) {

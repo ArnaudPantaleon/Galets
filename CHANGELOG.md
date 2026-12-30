@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.11
+
+- **Music**: on an Android tablet or phone, its own player is selected by default when it carries the device model in its name.
+- **Music**: screens that cannot play music are no longer listed as players.
+
 ## 0.5.10
 
 - **Music**: choosing another player moves the music that is playing to it.
