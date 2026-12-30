@@ -34,6 +34,9 @@ import { tr } from "./langue.js";
     .cours{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 8px 8px 8px;border-radius:24px 16px;background:rgba(0,0,0,.34)}
     .cours .boutons{display:flex;gap:6px;margin-left:auto}
     .cours .texte{flex:1 1 90px;min-width:0;padding-left:8px}
+    .temps{flex:1 1 100%;display:flex;align-items:center;gap:8px;padding:0 6px;font-size:12px;font-variant-numeric:tabular-nums}
+    .temps input{flex:1;min-width:0;height:28px;margin:0;padding:0;border:0;background:transparent;border-radius:0;accent-color:var(--primary-color,#f472b6);cursor:pointer}
+    .temps input:disabled{cursor:default}
     b,small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     b{font-size:14px}small{font-size:12px;opacity:.8}
     h3{margin:4px 4px 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;opacity:.8}
@@ -51,6 +54,7 @@ import { tr } from "./langue.js";
   const CAPTEUR = `registerProcessor("galets-micro",class extends AudioWorkletProcessor{constructor(){super();this.t=[];this.n=0}
     process(e){const c=e[0][0];if(c){this.t.push(c.slice());this.n+=c.length;if(this.n>=1600){const s=new Int16Array(this.n);let i=0;
     for(const b of this.t)for(const v of b)s[i++]=Math.max(-1,Math.min(1,v))*32767;this.port.postMessage(s,[s.buffer]);this.t=[];this.n=0}}return true}})`;
+  const duree = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const INVITE = tr("Touche le champ et dis ce que tu veux écouter.");
 
   /* modèle de l'appareil qui affiche la page (tablette ou téléphone Android) : son lecteur porte souvent ce nom */
@@ -237,7 +241,22 @@ import { tr } from "./langue.js";
       const boutons = el("div", "boutons");
       boutons.append(this.bouton("rond", "mdi:skip-previous", tr("Précédent"), agir("media_previous_track")), this.pause,
         this.bouton("rond", "mdi:skip-next", tr("Suivant"), agir("media_next_track")));
-      this.cours.append(texte, boutons);
+      /* barre de progression : toucher ou glisser pour sauter dans le titre */
+      this.temps = el("div", "temps");
+      this.ecoule = el("span"); this.total = el("span");
+      this.barre = el("input");
+      Object.assign(this.barre, { type: "range", min: 0, step: 1 });
+      this.barre.setAttribute("aria-label", tr("Position dans le titre"));
+      this.barre.addEventListener("input", () => { this.glisse = true; this.ecoule.textContent = duree(this.barre.value); });
+      this.barre.addEventListener("change", () => {
+        this.glisse = false;
+        const position = Number(this.barre.value);
+        this.saut = { position, a: Date.now(), avant: this._hass.states[this.lecteur]?.attributes.media_position_updated_at };
+        this._hass.callService("media_player", "media_seek", { entity_id: this.lecteur, seek_position: position });
+        this.avancer();
+      });
+      this.temps.append(this.ecoule, this.barre, this.total);
+      this.cours.append(texte, boutons, this.temps);
       this.resultats = el("div");
       this.message = el("div", "msg", INVITE);
       carte.append(form, this.etiquette, this.cours, this.message, this.resultats);
@@ -300,6 +319,33 @@ import { tr } from "./langue.js";
       /* pendant la lecture, le choix du lecteur rejoint le bandeau : on voit où ça joue */
       if (this.cours.hidden) { if (this.etiquette.parentNode === this.cours) this.cours.before(this.etiquette); }
       else if (this.etiquette.parentNode !== this.cours) this.cours.prepend(this.etiquette);
+      this.avancer();
+      if (!this.cours.hidden && e.state === "playing") this.horloge ??= setInterval(() => this.avancer(), 500);
+      else this.arreterHorloge();
+    }
+    arreterHorloge() { clearInterval(this.horloge); this.horloge = undefined; }
+    avancer() {
+      const e = this._hass.states[this.lecteur];
+      const a = e?.attributes ?? {};
+      this.temps.hidden = !(a.media_duration > 0);
+      if (this.temps.hidden || this.glisse) return;
+      const joue = e.state === "playing";
+      const depuis = (t) => Math.max(0, (Date.now() - t) / 1000);
+      let position = (a.media_position ?? 0) + (joue && a.media_position_updated_at ? depuis(new Date(a.media_position_updated_at).getTime()) : 0);
+      /* juste après un saut, on garde l'endroit choisi en attendant que le lecteur le confirme */
+      if (this.saut && this.saut.avant === a.media_position_updated_at && depuis(this.saut.a) < 5) position = this.saut.position + (joue ? depuis(this.saut.a) : 0);
+      else this.saut = undefined;
+      /* sur cet appareil, un nouveau titre attend à zéro que le son arrive */
+      if (this.moi && this.lecteur === entiteDe(this._hass, this.moi.nom)) {
+        if ((this.moi.lecteur.scheduler?.measureBufferedPlaybackRunwaySec?.() ?? 1) > 0) this.moi.entendu = a.media_title;
+        if (joue && this.moi.entendu !== a.media_title) position = 0;
+      }
+      position = Math.min(position, a.media_duration);
+      this.barre.max = Math.round(a.media_duration);
+      this.barre.value = Math.round(position);
+      this.barre.disabled = !(a.supported_features & 2);
+      this.ecoule.textContent = duree(position);
+      this.total.textContent = duree(a.media_duration);
     }
     dire(texte) { this.message.textContent = texte; this.message.hidden = !texte; }
     async chercher(force) {
@@ -323,7 +369,7 @@ import { tr } from "./langue.js";
         this.dire(this.tous.length ? tr("La recherche n’a pas abouti. Réessaie.") : tr("Aucun lecteur Music Assistant disponible."));
       }
     }
-    disconnectedCallback() { this.arreter(); }
+    disconnectedCallback() { this.arreter(); this.arreterHorloge(); }
     /* dictée : le son du micro part vers la reconnaissance vocale de Home Assistant (pipeline préféré) */
     async ecouter() {
       if (this.ecoute) { this.finDeParole(); return; } // deuxième toucher : « j'ai fini »

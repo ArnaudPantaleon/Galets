@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.19
+
+- **Music**: a progress bar in the card, tap or drag it to jump in the track.
+
 ## 0.5.18
 
 - **Music**: the progress bar of the lock screen can be tapped to jump in the track, and the counter waits for the sound to start.
