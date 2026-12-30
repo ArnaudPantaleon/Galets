@@ -24,6 +24,7 @@ from .const import (
 from .dashboard import async_add_dashboard, async_remove_dashboard
 from .notifications import Notifier, battery_threshold
 from .preferences import Preferences
+from .sendspin import SendspinView
 from .themes import async_install_themes, async_remove_themes, async_set_default_theme
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -55,6 +56,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
     hass.data[DOMAIN] = f"{base}/index.js"
     async_register(hass)
+    hass.http.register_view(SendspinView())
     return True
 
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.12
+
+- **Music**: "This device" is always offered and selected by default. A browser that is not already a Music Assistant player plays the sound itself; Home Assistant relays it, so it also works over https. Uses [sendspin-js](https://github.com/Sendspin/sendspin-js) (Apache-2.0).
+
 ## 0.5.11
 
 - **Music**: on an Android tablet or phone, its own player is selected by default when it carries the device model in its name.

@@ -37,6 +37,7 @@ const EN = {
   "Listes de lecture": "Playlists",
   "Radios": "Radio stations",
   "Lecteur": "Player",
+  "Cet appareil": "This device",
   "Artiste, titre, album…": "Artist, track, album…",
   "Chercher une musique": "Search for music",
   "Effacer": "Clear",

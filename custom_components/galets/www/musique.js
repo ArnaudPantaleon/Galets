@@ -2,7 +2,7 @@
 import { tr } from "./langue.js";
 (() => {
   const SURFACES = (window.galetsSurfaces ??= new Set());
-  const MEMOIRE = "galets_musique_lecteur";
+  const ICI = "ici"; // choix « Cet appareil »
   const GROUPES = [["tracks", tr("Titres")], ["artists", tr("Artistes")], ["albums", tr("Albums")], ["playlists", tr("Listes de lecture")], ["radio", tr("Radios")]];
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   const CSS = `
@@ -52,6 +52,30 @@ import { tr } from "./langue.js";
   const modelePrecis = navigator.userAgentData?.getHighEntropyValues?.(["model"]).then((v) => { modele = simple(v.model) || modele; }).catch(() => {});
   const ici = (nom) => modele.length >= 4 && simple(nom).includes(modele);
 
+  /* le navigateur devient lui-même un lecteur ; partagé entre les pages pour que la musique continue */
+  const navigateur = () => {
+    const ua = navigator.userAgent;
+    const systeme = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : "Linux";
+    return `Navigateur ${systeme}`;
+  };
+  function preparer(hass) {
+    return (window.galetsIci ??= (async () => {
+      const { SendspinPlayer } = await import("./sendspin.js");
+      /* adresse signée par Home Assistant : valable un jour, pour ce seul relais */
+      const { path } = await hass.callWS({ type: "auth/sign_path", path: "/api/galets/sendspin", expires: 86400 });
+      const url = new URL(hass.hassUrl(path), location.href);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      const ici = { ne: Date.now() };
+      ici.lecteur = new SendspinPlayer({ url: url.href, clientName: navigateur(), productName: "Galets", manufacturer: "Galets", codecs: ["flac", "pcm"] });
+      return ici;
+    })().catch((erreur) => { window.galetsIci = undefined; throw erreur; }));
+  }
+  /* l'entité que Home Assistant a créée pour ce navigateur */
+  const entiteDe = (hass, id) => {
+    const appareil = Object.values(hass.devices ?? {}).find((d) => d.identifiers?.some(([domaine, cle]) => domaine === "music_assistant" && cle === id));
+    return appareil && Object.values(hass.entities).find((e) => e.device_id === appareil.id && e.platform === "music_assistant" && e.entity_id.startsWith("media_player."))?.entity_id;
+  };
+
   class GaletsMusique extends HTMLElement {
     static getStubConfig() { return {}; }
     static getConfigForm() {
@@ -69,18 +93,23 @@ import { tr } from "./langue.js";
       const lecteurs = Object.values(hass.entities ?? {}).filter((e) => e.platform === "music_assistant" && e.entity_id.startsWith("media_player.") && !e.hidden)
         .map((e) => e.entity_id)/* sans type de lecteur, c'est un simple écran (tableau de bord affiché sur un Nest Hub) */
         .filter((id) => hass.states[id]?.attributes.mass_player_type && hass.states[id].state !== "unavailable").sort();
-      let garde; try { garde = localStorage.getItem(MEMOIRE); } catch { /* stockage refusé */ }
-      /* par défaut : l'appareil qu'on a en main ; sinon le dernier lecteur choisi */
-      const local = lecteurs.find((id) => ici(hass.states[id].attributes.friendly_name));
-      const choisi = lecteurs.includes(this.voulu) ? this.voulu : undefined;
-      this.lecteur = this.config.player || choisi || local || (lecteurs.includes(garde) ? garde : lecteurs[0]);
-      const cle = lecteurs.map((id) => `${id}:${hass.states[id].attributes.friendly_name}`).join();
+      /* « Cet appareil » d'abord : son lecteur Music Assistant s'il en a un (tablette), sinon le navigateur */
+      this.natif = lecteurs.find((id) => ici(hass.states[id].attributes.friendly_name));
+      this.tous = lecteurs;
+      const moi = window.galetsIci && this.idNavigateur ? entiteDe(hass, this.idNavigateur) : undefined;
+      const autres = lecteurs.filter((id) => id !== this.natif && id !== moi);
+      this.choisi = autres.includes(this.voulu) ? this.voulu : ICI;
+      this.lecteur = this.config.player || (this.choisi === ICI ? this.natif || moi : this.choisi);
+      const cle = autres.map((id) => `${id}:${hass.states[id].attributes.friendly_name}`).join();
       if (cle !== this.cleLecteurs) {
         this.cleLecteurs = cle;
-        this.choix.replaceChildren(...lecteurs.map((id) => Object.assign(el("option", "", hass.states[id].attributes.friendly_name || id), { value: id })));
+        this.choix.replaceChildren(Object.assign(el("option", "", tr("Cet appareil")), { value: ICI }),
+          ...autres.map((id) => Object.assign(el("option", "", hass.states[id].attributes.friendly_name || id), { value: id })));
       }
-      this.choix.hidden = !!this.config.player || lecteurs.length < 2;
-      if (this.lecteur) this.choix.value = this.lecteur;
+      this.choix.hidden = !!this.config.player;
+      this.choix.value = this.choisi;
+      /* le navigateur se prépare à l'avance : le son doit être débloqué au moment même du toucher */
+      if (!this.config.player && this.choisi === ICI && !this.natif) this.preparerIci();
       this.etatLecteur();
     }
     bouton(cls, icone, label, action) {
@@ -114,10 +143,10 @@ import { tr } from "./langue.js";
       this.choix.setAttribute("aria-label", tr("Lecteur"));
       this.choix.addEventListener("change", () => {
         const ancien = this.lecteur;
-        this.lecteur = this.voulu = this.choix.value;
-        try { localStorage.setItem(MEMOIRE, this.lecteur); } catch { /* stockage refusé */ }
-        this.etatLecteur();
-        this.deplacer(ancien, this.lecteur);
+        this.voulu = this.choix.value;
+        this.debloquer(); // tout de suite, pendant le toucher
+        this.hass = this._hass;
+        this.suivre(ancien);
       });
       this.cours = el("div", "cours");
       const texte = el("div");
@@ -133,6 +162,42 @@ import { tr } from "./langue.js";
       root.append(el("style", "", CSS), carte);
       SURFACES.add(this);
       modelePrecis?.then(() => this._hass && (this.hass = this._hass));
+    }
+    preparerIci() {
+      preparer(this._hass).then((moi) => {
+        if (this.idNavigateur) return;
+        this.moi = moi;
+        this.idNavigateur = moi.lecteur.clientId;
+        this.hass = this._hass;
+      }).catch(() => {});
+    }
+    debloquer() {
+      if (!this.config.player && this.choisi !== undefined && (this.voulu ?? ICI) === ICI && !this.natif) this.moi?.lecteur.unlock().catch(() => {});
+    }
+    /* rend le lecteur à utiliser ; pour le navigateur, le connecte et attend qu'il apparaisse */
+    async cible() {
+      if (this.config.player || this.choisi !== ICI || this.natif) return this.lecteur;
+      const moi = this.moi ?? (await preparer(this._hass));
+      if (Date.now() - moi.ne > 80000000 && !moi.lecteur.isConnected) { window.galetsIci = this.moi = this.idNavigateur = undefined; throw new Error("adresse périmée"); }
+      if (!moi.lecteur.isConnected) await moi.lecteur.connect();
+      for (let essai = 0; essai < 40; essai++) {
+        const id = entiteDe(this._hass, moi.lecteur.clientId);
+        if (id && this._hass.states[id] && this._hass.states[id].state !== "unavailable") {
+          this.lecteur = id;
+          this.etatLecteur();
+          return id;
+        }
+        await new Promise((fin) => setTimeout(fin, 500));
+      }
+      throw new Error("navigateur absent de Music Assistant");
+    }
+    async suivre(ancien) {
+      if (!["playing", "paused", "buffering"].includes(this._hass.states[ancien]?.state)) return;
+      try {
+        await this.deplacer(ancien, await this.cible());
+      } catch {
+        this.dire(tr("La musique n’a pas pu changer de lecteur. Réessaie."));
+      }
     }
     /* la musique en cours suit le lecteur choisi */
     async deplacer(source, cible) {
@@ -161,7 +226,7 @@ import { tr } from "./langue.js";
       if (nom.length < 2) { this.resultats.replaceChildren(); this.dire(INVITE); return; }
       this.dire(tr("Recherche…"));
       try {
-        const fiche = await this._hass.callWS({ type: "config/entity_registry/get", entity_id: this.lecteur });
+        const fiche = await this._hass.callWS({ type: "config/entity_registry/get", entity_id: this.lecteur || this.tous[0] });
         const { response } = await this._hass.callWS({ type: "call_service", domain: "music_assistant", service: "search",
           service_data: { config_entry_id: fiche.config_entry_id, name: nom, limit: 6 }, return_response: true });
         if (tour !== this.tour) return; // une recherche plus récente est partie
@@ -170,7 +235,7 @@ import { tr } from "./langue.js";
         if (tour !== this.tour) return;
         this.dernier = undefined;
         this.resultats.replaceChildren();
-        this.dire(this.lecteur ? tr("La recherche n’a pas abouti. Réessaie.") : tr("Aucun lecteur Music Assistant disponible."));
+        this.dire(this.tous.length ? tr("La recherche n’a pas abouti. Réessaie.") : tr("Aucun lecteur Music Assistant disponible."));
       }
     }
     disconnectedCallback() { this.arreter(); }
@@ -278,11 +343,13 @@ import { tr } from "./langue.js";
     }
     async lancer(m, ligne, sous) {
       if (ligne.dataset.etat) return;
+      this.debloquer(); // avant toute attente : le navigateur n'autorise le son que pendant le toucher
       const avant = sous.textContent;
       ligne.dataset.etat = "envoi";
       sous.textContent = tr("Lancement…"); // YouTube peut mettre une dizaine de secondes
       try {
-        await this._hass.callService("music_assistant", "play_media", { media_id: m.uri, media_type: m.media_type, enqueue: "replace" }, { entity_id: this.lecteur });
+        const lecteur = await this.cible();
+        await this._hass.callService("music_assistant", "play_media", { media_id: m.uri, media_type: m.media_type, enqueue: "replace" }, { entity_id: lecteur });
       } catch {
         this.dire(tr("La lecture n’a pas démarré. Réessaie."));
       }
