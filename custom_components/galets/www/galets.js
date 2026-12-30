@@ -564,7 +564,7 @@ class GaletsChrono extends Galet {
       const [, prefixe, genre = "mouvement", jour, h, min, sec] = m;
       const camera = this.cameras_.find((c) => c.id === prefixe || c.alias?.includes(prefixe));
       return [{ id: f.media_content_id, fichier: f.title, camera: camera?.id ?? prefixe, nom: camera?.name ?? prefixe,
-        genre, jour, heure: `${h}:${min}`, secondes: +h * 3600 + +min * 60 + +sec, cle: `${jour} ${h}${min}${sec}` }];
+        genre, jour, heure: `${h}:${min}:${sec}`, secondes: +h * 3600 + +min * 60 + +sec, cle: `${jour} ${h}${min}${sec}` }];
     }).sort((a, b) => a.cle.localeCompare(b.cle));
     const signature = clips.map((c) => c.fichier).join();
     if (signature === this.signature) return;
@@ -659,7 +659,8 @@ class GaletsChrono extends Galet {
       v.dataset.id = c.id;
       this.vignettes.observe(v);
       const t = el("div");
-      t.append(el("b", "", c.heure), el("small", "", `${c.nom} · ${GENRES[c.genre].nom}`));
+      const date = new Date(c.jour + "T12:00").toLocaleDateString(LIEU, { weekday: "short", day: "numeric", month: "short" });
+      t.append(el("b", "", `${date} · ${c.heure}`), el("small", "", `${c.nom} · ${GENRES[c.genre].nom}`));
       b.append(v, t, icon(GENRES[c.genre].icon));
       b.onclick = () => this.choisir(c, true);
       this.lignes.set(c.id, b);

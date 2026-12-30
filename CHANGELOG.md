@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2
+
+- **Video timeline**: each clip in the list shows its date as well as its time, with the seconds.
+
 ## 0.6.1
 
 - **Your own outdoor thermometer**: the "now" line of the weather header and the detailed electricity card can use it (option `temperature`).
