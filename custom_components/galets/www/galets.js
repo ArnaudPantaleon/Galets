@@ -1121,7 +1121,12 @@ class GaletsMaintenant extends Galet {
   pages() {
     const s = this.state();
     const unit = s.attributes.temperature_unit ?? "°C";
-    const pages = [[tr("Maintenant"), s.state, `${s.attributes.temperature} ${unit}`]];
+    /* thermomètre choisi (option « temperature ») : sa mesure remplace celle du service météo */
+    const own = this.hass.states[this.config.temperature];
+    const now = own && Number.isFinite(parseFloat(own.state))
+      ? `${parseFloat(own.state).toLocaleString(this.hass.locale?.language, { maximumFractionDigits: 1 })} ${own.attributes.unit_of_measurement ?? unit}`
+      : `${s.attributes.temperature} ${unit}`;
+    const pages = [[tr("Maintenant"), s.state, now]];
     const hours = (this.forecast.hourly ?? []).filter((f) => new Date(f.datetime) > new Date()).slice(0, 6);
     if (hours.length) {
       const t = hours.map((f) => Math.round(f.temperature));

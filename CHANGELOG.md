@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- **Your own outdoor thermometer**: the "now" line of the weather header and the detailed electricity card can use it (option `temperature`).
+
 ## 0.6.0
 
 - **New card, Music**: tap the microphone and say what you want to hear, or type it in the field, then pick from the results. It needs Music Assistant.

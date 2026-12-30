@@ -129,6 +129,7 @@ const EN = {
   "Rythme de l’animation (ex. 6s)": "Animation pace (e.g. 6s)",
   "Cadre (caméra, météo ou autre carte)": "Frame (camera, weather or another card)",
   "Prochaines heures": "Next hours",
+  "Thermomètre extérieur": "Outdoor thermometer",
   "Météo": "Weather",
   "Alarme": "Alarm",
   "Centrale": "Alarm panel",

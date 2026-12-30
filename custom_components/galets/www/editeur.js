@@ -18,7 +18,7 @@ import { tr } from "./langue.js";
       stub: (h) => ({ entity: premier(h, "switch") ?? premier(h, "sensor") }) },
     "galets-cadre": { nom: tr("Cadre (caméra, météo ou autre carte)"), editeur: "galets-editeur-cadre",
       stub: (h) => ({ card: { type: "picture-entity", entity: premier(h, "camera"), show_state: false, camera_view: "auto", aspect_ratio: "16:9" } }) },
-    "galets-maintenant": { nom: tr("Prochaines heures"), champs: [ent("entity", tr("Météo"), "weather")], stub: (h) => ({ entity: premier(h, "weather") }) },
+    "galets-maintenant": { nom: tr("Prochaines heures"), champs: [ent("entity", tr("Météo"), "weather"), ent("temperature", tr("Thermomètre extérieur"), "sensor")], stub: (h) => ({ entity: premier(h, "weather") }) },
     "galets-alarme": { nom: tr("Alarme"), champs: [ent("entity", tr("Centrale"), "alarm_control_panel"), txt("name", tr("Nom"))], stub: (h) => ({ entity: premier(h, "alarm_control_panel") }) },
     "galets-sirenes": { nom: tr("Sirènes"), champs: [ent("entities", tr("Sirènes"), ["siren", "switch"], true)], base: { entities: [] } },
     "galets-liste": { nom: tr("Liste de courses"), champs: [ent("entity", tr("Liste"), "todo"), txt("title", tr("Titre")), oui("rayons", tr("Ranger par rayon")), txt("mots", tr("Vos mots (ex. kombucha = Boissons, sauge = Fruits)"))], defauts: { rayons: true }, stub: (h) => ({ entity: premier(h, "todo") }) },

@@ -236,13 +236,14 @@ import { tr, LIEU, FR } from "./langue.js";
     static getStubConfig(hass) { return { ...GaletsElectricite.getStubConfig(hass), name: tr("En détail"), meteo: false }; }
     static getConfigForm() {
       const form = GaletsElectricite.getConfigForm(), libelle = form.computeLabel;
-      return { schema: [...form.schema, { name: "meteo", selector: { boolean: {} } }], computeLabel: (s) => (s.name === "meteo" ? tr("Températures extérieures (Open-Meteo, envoie la position arrondie)") : libelle(s)) };
+      return { schema: [...form.schema, { name: "temperature", selector: { entity: { domain: "sensor", device_class: "temperature" } } }, { name: "meteo", selector: { boolean: {} } }], computeLabel: (s) => (s.name === "meteo" ? tr("Températures extérieures (Open-Meteo, envoie la position arrondie)") : s.name === "temperature" ? tr("Thermomètre extérieur") : libelle(s)) };
     }
     setConfig(config) {
       if (!config.entity) throw new Error(tr("Indiquer « entity »"));
       this.config = config;
-      this._cle = this._stats = this._demande = this._choix = this._meteoDemande = null;
+      this._cle = this._stats = this._demande = this._choix = this._meteoDemande = this._capteurDemande = null;
       this._temps = new Map();
+      this._mesures = new Map();
       const r = this.shadowRoot || this.attachShadow({ mode: "open" });
       r.innerHTML = `<style>${CSS}${CSS_D}</style><ha-card>
         <div class="haut"><ha-icon icon="mdi:chart-bar"></ha-icon><div class="t"><div class="n"></div><div class="e"></div></div></div>
@@ -260,6 +261,7 @@ import { tr, LIEU, FR } from "./langue.js";
       const s = hass.states[this.config.entity];
       this._chargerAnnee(hass, s);
       this._chargerMeteo(hass);
+      this._chargerCapteur(hass);
       const cle = s ? s.state + JSON.stringify(s.attributes) : "absent";
       if (cle === this._cle) return;
       this._cle = cle;
@@ -267,6 +269,27 @@ import { tr, LIEU, FR } from "./langue.js";
       this._dessiner();
     }
     _annee() { this._histo(); this._tuiles(); }
+    // Moyennes par jour du thermomètre choisi (option « temperature ») : elles passent avant Open-Meteo.
+    _chargerCapteur(hass) {
+      const id = this.config.temperature, heure = new Date().toISOString().slice(0, 13);
+      if (!id || heure === this._capteurDemande) return;
+      this._capteurDemande = heure;
+      const debut = new Date();
+      debut.setMonth(debut.getMonth() - 11, 1);
+      debut.setHours(0, 0, 0, 0);
+      hass.callWS({ type: "recorder/statistics_during_period", start_time: debut.toISOString(), statistic_ids: [id], period: "day", types: ["mean"] })
+        .then((r) => {
+          /* le premier jour est incomplet (capteur pas encore en place) : on l'écarte */
+          (r?.[id] ?? []).slice(1).forEach((l) => {
+            const d = new Date(l.start);
+            const jour = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            if (Number.isFinite(l.mean)) this._mesures.set(jour, l.mean);
+          });
+          this._appliquerMesures();
+          if (this._a) this._dessiner();
+        }).catch(() => {});
+    }
+    _appliquerMesures() { this._mesures.forEach((t, d) => this._temps.set(d, t)); }
     // Températures moyennes par jour à la position de la maison (seulement si « meteo » est activé).
     _chargerMeteo(hass) {
       const lat = hass.config?.latitude, lon = hass.config?.longitude;
@@ -285,6 +308,7 @@ import { tr, LIEU, FR } from "./langue.js";
           const t = r.daily.temperature_2m_mean[i];
           if (Number.isFinite(t)) this._temps.set(String(d), t); // rien d'autre qu'un nombre ne vient de l'extérieur
         }));
+        this._appliquerMesures();
         if (this._a) this._dessiner();
       });
     }
