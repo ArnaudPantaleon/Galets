@@ -80,6 +80,12 @@ customElements.whenDefined("hui-view-background").then((Fond) => {
   };
 });
 
+/* Au retour dans l'application, Android peut réafficher la vidéo en noir : on la recrée. */
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  fonds.forEach((f) => { if (f.isConnected && f.galetsVideo) { oterVideo(f); peindre(f); } });
+});
+
 const ecouter = async () => {
   const hass = document.querySelector("home-assistant")?.hass;
   if (!hass?.connection) return setTimeout(ecouter, 500);
