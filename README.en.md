@@ -116,7 +116,7 @@ Each card is set up in the visual editor of Home Assistant, without YAML.
 | The home | Title, Tile, Presence, Next hours, Frame for a camera or another card |
 | Security | Alarm, Sirens, Automatic cameras, Video timeline, Doorbell window |
 | Devices | Automatic sensor list, Needs attention, Battery, Updates |
-| Everyday life | Calendar, Shopping list, Timer, Recycling center, Electricity |
+| Everyday life | Calendar, Shopping list, Timer, Recycling center, Electricity, Music |
 | Your settings | My notifications, My background |
 
 ## In your automations
