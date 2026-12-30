@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.16
+
+- **Music**: the lock screen shows the cover and the real length and position of the track.
+- **Music**: after a restart of Home Assistant, a page left open no longer retries the sound relay with an expired address.
+
 ## 0.5.15
 
 - **Music**: in a browser, the lock screen and notifications show the track, with previous, pause and next buttons.

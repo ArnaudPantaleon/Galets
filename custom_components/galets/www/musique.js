@@ -77,17 +77,29 @@ import { tr } from "./langue.js";
     removeItem: (cle) => { try { localStorage.removeItem(`galets2_${cle}`); } catch { /* stockage refusé */ } },
   };
   /* écran verrouillé et notifications du téléphone : titre, pochette et boutons */
-  function annoncer(lecteur, etat) {
+  function annoncer(ici) {
     const session = navigator.mediaSession;
-    if (!session || !lecteur) return;
+    const { lecteur, etat } = ici;
+    if (!session || !lecteur || !etat) return;
     const piste = etat.serverState?.metadata;
     const commandes = etat.serverState?.controller?.supported_commands ?? [];
     const joue = etat.groupState?.playback_state ? etat.groupState.playback_state === "playing" : etat.isPlaying;
     if (piste?.title) {
-      /* une pochette en http serait refusée par une page en https */
-      const image = piste.artwork_url?.startsWith(location.protocol) || piste.artwork_url?.startsWith("https:") ? [{ src: piste.artwork_url }] : [];
-      session.metadata = new MediaMetadata({ title: piste.title, artist: piste.artist ?? "", album: piste.album ?? "", artwork: image });
+      /* la pochette passe par Home Assistant : celle de Music Assistant, en http, serait refusée en https */
+      const hass = document.querySelector("home-assistant")?.hass ?? ici.hass;
+      const vignette = hass.states[entiteDe(hass, ici.nom)]?.attributes.entity_picture;
+      const src = vignette ? new URL(hass.hassUrl(vignette), location.href).href : piste.artwork_url?.startsWith("https:") ? piste.artwork_url : "";
+      const cle = [piste.title, piste.artist, piste.album, src].join("|");
+      if (cle !== ici.affiche) {
+        ici.affiche = cle;
+        session.metadata = new MediaMetadata({ title: piste.title, artist: piste.artist ?? "", album: piste.album ?? "", artwork: src ? [{ src }] : [] });
+      }
       session.playbackState = joue ? "playing" : "paused";
+      /* sans cela, le téléphone affiche la durée du son silencieux qui maintient la lecture */
+      const temps = lecteur.trackProgress;
+      if (temps?.durationMs > 0) {
+        try { session.setPositionState({ duration: temps.durationMs / 1000, position: Math.min(Math.max(temps.positionMs, 0), temps.durationMs) / 1000, playbackRate: 1 }); } catch { /* valeurs refusées */ }
+      }
     }
     for (const [bouton, commande] of [["play", "play"], ["pause", "pause"], ["previoustrack", "previous"], ["nexttrack", "next"]]) {
       try { session.setActionHandler(bouton, commandes.includes(commande) ? () => lecteur.sendCommand(commande) : null); } catch { /* bouton inconnu de ce navigateur */ }
@@ -100,8 +112,12 @@ import { tr } from "./langue.js";
       const { path } = await hass.callWS({ type: "auth/sign_path", path: "/api/galets/sendspin", expires: 86400 });
       const url = new URL(hass.hassUrl(path), location.href);
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      const ici = { ne: Date.now(), nom: navigateur() };
-      ici.lecteur = new SendspinPlayer({ url: url.href, clientName: ici.nom, storage: RANGEMENT, productName: "Galets", manufacturer: "Galets", codecs: ["flac", "pcm"], onStateChange: (etat) => annoncer(ici.lecteur, etat) });
+      const ici = { ne: Date.now(), nom: navigateur(), hass };
+      /* la position et la pochette arrivent après coup : on les rafraîchit */
+      ici.rafraichir = setInterval(() => annoncer(ici), 3000);
+      ici.lecteur = new SendspinPlayer({ url: url.href, clientName: ici.nom, storage: RANGEMENT, productName: "Galets", manufacturer: "Galets", codecs: ["flac", "pcm"], onStateChange: (etat) => { ici.etat = etat; annoncer(ici); },
+        /* jamais de nouvel essai avec la même adresse : après un redémarrage de Home Assistant sa signature ne vaut plus rien */
+        reconnect: { maxAttempts: 0, onExhausted: () => { ici.perdu = true; clearInterval(ici.rafraichir); window.galetsIci = undefined; ici.lecteur.destroy(); } } });
       return ici;
     })().catch((erreur) => { window.galetsIci = undefined; throw erreur; }));
   }
@@ -139,6 +155,7 @@ import { tr } from "./langue.js";
         .map((e) => e.entity_id)/* sans type de lecteur, c'est un simple écran (tableau de bord affiché sur un Nest Hub) */
         .filter((id) => hass.states[id]?.attributes.mass_player_type && hass.states[id].state !== "unavailable").sort();
       /* « Cet appareil » d'abord : son lecteur Music Assistant s'il en a un (tablette), sinon le navigateur */
+      if (this.moi?.perdu) this.moi = this.nomNavigateur = undefined; // connexion coupée : on repartira d'une adresse neuve
       this.natif = lecteurs.find((id) => ici(hass.states[id].attributes.friendly_name));
       this.tous = lecteurs;
       const moi = this.nomNavigateur ? entiteDe(hass, this.nomNavigateur) : undefined;
@@ -228,7 +245,7 @@ import { tr } from "./langue.js";
     /* rend le lecteur à utiliser ; pour le navigateur, le connecte et attend qu'il apparaisse */
     async cible() {
       if (this.config.player || this.choisi !== ICI || this.natif) return this.lecteur;
-      const moi = this.moi ?? (await preparer(this._hass));
+      const moi = this.moi && !this.moi.perdu ? this.moi : (this.moi = await preparer(this._hass));
       if (Date.now() - moi.ne > 80000000 && !moi.lecteur.isConnected) { window.galetsIci = this.moi = this.nomNavigateur = undefined; throw new Error("adresse périmée"); }
       if (!moi.lecteur.isConnected) await moi.lecteur.connect();
       for (let essai = 0; essai < 40; essai++) {
