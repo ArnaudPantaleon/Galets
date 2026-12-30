@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3
+
+- **Loading animation**: while a device has not answered yet (after a restart, for example), its card pulses until the state arrives. After 90 seconds it shows the device as offline.
+
 ## 0.6.2
 
 - **Video timeline**: each clip in the list shows its date as well as its time, with the seconds.

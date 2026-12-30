@@ -18,6 +18,11 @@ button:focus-visible,[role=button]:focus-visible{outline:2px solid #fff;outline-
 .blob{flex:none;display:grid;place-items:center;width:42px;height:42px;background:var(--accent);
   border-radius:62% 38% 55% 45%/48% 55% 45% 52%;animation:morph var(--tempo,6s) ease-in-out infinite}
 @keyframes arrive{from{opacity:0;transform:translateY(14px) scale(.94)}}
+/* en attente de la première réponse d'un appareil : la carte pulse, son icône tourne */
+:host([attente]) ha-card{animation:attente 1.2s ease-in-out infinite}
+:host([attente]) .blob{animation:morph 1.2s linear infinite,tourne 1.2s linear infinite}
+@keyframes attente{50%{opacity:.45}}
+@keyframes tourne{to{transform:rotate(360deg)}}
 @keyframes morph{50%{border-radius:42% 58% 38% 62%/60% 40% 60% 40%;transform:scale(1.08) rotate(6deg)}}
 @media (prefers-reduced-motion:reduce){:host,*{animation:none!important;transition:none!important}}
 `;
@@ -39,6 +44,10 @@ const icon = (name) => {
 const SURFACES = (window.galetsSurfaces ??= new Set());
 
 /** Socle commun : configuration, rendu initial, mise à jour seulement si une entité suivie change. */
+/* au-delà, l'appareil est considéré comme réellement hors ligne */
+const ATTENTE_MAX = 90000;
+const attend = (s) => (s?.state === "unavailable" || s?.state === "unknown") && Date.now() - Date.parse(s.last_changed) < ATTENTE_MAX;
+
 class Galet extends HTMLElement {
   static rows = "auto";
   static columns = "full";
@@ -67,8 +76,18 @@ class Galet extends HTMLElement {
     const states = this.watched().map((id) => hass.states[id]);
     if (first || states.some((s, i) => s !== this._seen[i])) {
       this._seen = states;
+      this.signalerAttente(states);
       this.update();
     }
+  }
+  signalerAttente(states) {
+    clearTimeout(this._finAttente);
+    this.attente = states.some(attend);
+    this.toggleAttribute("attente", this.attente);
+    if (!this.attente) return;
+    /* l'appareil n'a jamais répondu : on arrête d'animer et on affiche son état */
+    const fin = Math.max(...states.filter(attend).map((s) => Date.parse(s.last_changed))) + ATTENTE_MAX - Date.now();
+    this._finAttente = setTimeout(() => { this.signalerAttente(states); this.update(); }, fin + 50);
   }
   get hass() {
     return this._hass;
@@ -213,7 +232,7 @@ class GaletsTuile extends Galet {
     this.name_.textContent = this.label(s);
     this.defiler();
     const loin = this.config.absent && this.state(this.config.absent)?.state === "on";
-    this.value_.textContent = loin && s?.state === "on" ? tr("Si absent") : this.text(s);
+    this.value_.textContent = this.attente ? tr("Chargement…") : loin && s?.state === "on" ? tr("Si absent") : this.text(s);
     this.loin?.setAttribute("aria-pressed", String(Boolean(loin)));
     if (!this.config.icon) Object.assign(this.icon_, { hass: this.hass, stateObj: s });
     const on = s?.state === "on";
