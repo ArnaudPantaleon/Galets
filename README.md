@@ -3,7 +3,7 @@
 <p align="center"><b>Un tableau de bord doux, organique et vivant pour Home Assistant.</b><br>Cartes, thèmes, notifications et page d'accueil prête à l'emploi, en une seule installation.</p>
 <p align="center"><b>Français</b> · <a href="README.en.md">English</a></p>
 
-![La page d'accueil de Galets en hiver](docs/home-fr.png)
+![Une page d'accueil faite avec les cartes Galets](docs/home-fr.png)
 
 > [!WARNING]
 > Ceci est une version de test. Sauvegardez Home Assistant avant de l'installer, et signalez les problèmes dans les « issues ».
@@ -20,7 +20,7 @@ Chaque carte a les courbes irrégulières d'un galet poli par l'eau.
 
 ## Cinq thèmes
 
-![Galets, Océan, Ambre, Prune et Tourmaline](docs/themes.png)
+![Galets, Océan, Ambre, Prune et Tourmaline](docs/themes-fr.jpg)
 
 ## Quatre saisons
 
@@ -28,7 +28,7 @@ Chaque carte a les courbes irrégulières d'un galet poli par l'eau.
 
 La saison suit la date. Si vous préférez le calme, coupez l'interrupteur « Effets de saison » :
 
-![La même page, effets de saison désactivés](docs/effects-off-fr.jpg)
+![La même page, sans les effets puis avec la neige](docs/effects-fr.jpg)
 
 ## Avec le fond de votre choix
 

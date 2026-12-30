@@ -3,7 +3,7 @@
 <p align="center"><b>A soft, organic and lively dashboard for Home Assistant.</b><br>Cards, themes, notifications and a ready-made home page, in a single installation.</p>
 <p align="center"><a href="README.md">Français</a> · <b>English</b></p>
 
-![The Galets home page in winter](docs/home.png)
+![A home page built with the Galets cards](docs/home.png)
 
 > [!WARNING]
 > This is a test version. Back up Home Assistant before you install it, and please report what goes wrong in the issues.
@@ -20,7 +20,7 @@
 
 ## Five themes
 
-![Galets, Océan, Ambre, Prune and Tourmaline](docs/themes.png)
+![Galets, Océan, Ambre, Prune and Tourmaline](docs/themes.jpg)
 
 ## Four seasons
 
@@ -28,7 +28,7 @@
 
 The season follows the date. If you prefer it calm, turn off the "Seasonal effects" switch:
 
-![The same page with seasonal effects turned off](docs/effects-off.jpg)
+![The same page, effects off and then with snow](docs/effects.jpg)
 
 ## With the background you like
 
@@ -65,7 +65,7 @@ To change the background of a single page, choose the stones or the halos in **M
 
 ## Shopping sorted by aisle
 
-![The shopping list, with a heading and a colour for each aisle](docs/courses-fr.jpg)
+![The shopping list, with a heading and a colour for each aisle](docs/groceries.jpg)
 
 The card knows about 800 words and 600 brands sold in France. The sorting happens in your browser and sends nothing out. An item in the wrong aisle? Add your word in the options of the card, for example `kombucha = Drinks`.
 
