@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.8
+
+- **Timer**: the card follows the theme like the others, and the durations fit on one line.
+
 ## 0.5.7
 
 - With a Galets theme, checkboxes across Home Assistant are pebble-shaped and input fields are rounded.

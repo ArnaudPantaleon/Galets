@@ -125,8 +125,8 @@ import { tr, LIEU } from "./langue.js";
   const CSS = `
   :host{display:block;font-family:Montserrat,var(--paper-font-body1_-_font-family,sans-serif);color:#fff}
   ha-card{display:block;padding:14px 14px 16px;color:#fff;border-radius:30px 18px 28px 20px;
-    background:linear-gradient(155deg,rgba(28,28,36,.44),rgba(20,20,28,.28));
-    backdrop-filter:blur(16px) saturate(145%);-webkit-backdrop-filter:blur(16px) saturate(145%);
+    background:var(--ha-card-background,linear-gradient(155deg,rgba(28,28,36,.44),rgba(20,20,28,.28)));
+    backdrop-filter:var(--ha-card-backdrop-filter,blur(16px) saturate(145%));-webkit-backdrop-filter:var(--ha-card-backdrop-filter,blur(16px) saturate(145%));
     border:1px solid rgba(255,255,255,.14);border-top-color:rgba(255,255,255,.24);
     box-shadow:0 8px 24px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.08)}
   .haut{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;--mdc-icon-size:20px}
@@ -135,13 +135,15 @@ import { tr, LIEU } from "./langue.js";
   .barre{height:10px;border-radius:8px;background:rgba(0,0,0,.4);overflow:hidden}
   .barre i{display:block;height:100%;width:0;border-radius:8px;background:linear-gradient(90deg,var(--primary-color,#f472b6),var(--accent-color,#2dd4bf));transition:width 1s linear}
   .rangee{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+  .rangee.durees{flex-wrap:nowrap;gap:6px}
+  .durees button{flex:1;min-width:0;max-width:72px;padding:0;line-height:1.1}.durees small{display:block;font-size:10px;font-weight:500;opacity:.75}
   button{font:inherit;font-size:14px;font-weight:700;color:#fff;border:0;cursor:pointer;min-height:44px;min-width:52px;padding:0 14px;
     border-radius:28px 16px 26px 18px;background:rgba(0,0,0,.35);-webkit-tap-highlight-color:transparent;transition:transform .12s}
   button:active{transform:scale(.93)}button:focus-visible{outline:2px solid #fff}
   button.fort{background:var(--primary-color,#f472b6);min-width:120px}
   button[hidden]{display:none}
-  /* tablettes et téléphones : le flou sous un dessin animé fait clignoter la carte */
-  @media (pointer:coarse){ha-card{backdrop-filter:none;-webkit-backdrop-filter:none;background:linear-gradient(155deg,rgba(32,24,36,.82),rgba(22,18,28,.74))}
+  /* tablettes et téléphones : un dessin animé à l'intérieur fait clignoter la carte */
+  @media (pointer:coarse){
     /* le dessin reste figé à l'intérieur ; on balance tout le bloc, ce qui ne redessine rien */
     .cuit *{animation:none!important}.barre i{transition:none}
     .reveil.cuit,.scene.cuit{will-change:transform;transform-origin:50% 90%;animation:balance 2.4s ease-in-out infinite}}
@@ -330,8 +332,13 @@ import { tr, LIEU } from "./langue.js";
       this.jauge = el("i");
       barre.append(this.jauge);
       const bouton = (texte, action, cls) => { const b = el("button", cls, texte); b.onclick = action; return b; };
-      const choix = el("div", "rangee");
-      choix.append(...this.durees.map((m) => bouton(`${m} min`, () => { this.choisie = null; this.noter(null); this.appeler("start", { duration: m * 60 }); })));
+      /* toutes les durées sur une ligne : le nombre, et « min » dessous */
+      const choix = el("div", "rangee durees");
+      choix.append(...this.durees.map((m) => {
+        const b = bouton(String(m), () => { this.choisie = null; this.noter(null); this.appeler("start", { duration: m * 60 }); });
+        b.append(el("small", "", "min"));
+        return b;
+      }));
       this.choix = choix;
       const onglets = el("div", "onglets");
       this.ongletMin = bouton(tr("Minuteur"), () => { this.onglet = "minuteur"; this.dessiner(); });
