@@ -24,11 +24,10 @@ export const LIEU = FR ? "fr-FR" : langue.startsWith("en") ? langue : "en";
 
 const EN = {
   "La musique n’a pas pu changer de lecteur. Réessaie.": "The music could not be moved to that player. Try again.",
-  "Touche le champ et dis ce que tu veux écouter.": "Tap the field and say what you want to hear.",
-  "Écrire au clavier": "Type with the keyboard",
+  "Écris, ou touche le micro et dis ce que tu veux écouter.": "Type, or tap the microphone and say what you want to hear.",
   "Dicter": "Dictate",
   "Je t’écoute…": "Listening…",
-  "Micro indisponible : autorise-le pour cette page, ou écris au clavier.": "Microphone unavailable: allow it for this page, or type instead.",
+  "Micro indisponible : autorise-le pour cette page, ou écris dans le champ.": "Microphone unavailable: allow it for this page, or type instead.",
   "Je cherche ce que tu as dit…": "Working out what you said…",
   "Je n’ai rien entendu. Réessaie.": "I did not hear anything. Try again.",
   "Titres": "Tracks",

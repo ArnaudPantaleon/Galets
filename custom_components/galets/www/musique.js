@@ -55,7 +55,7 @@ import { tr } from "./langue.js";
     process(e){const c=e[0][0];if(c){this.t.push(c.slice());this.n+=c.length;if(this.n>=1600){const s=new Int16Array(this.n);let i=0;
     for(const b of this.t)for(const v of b)s[i++]=Math.max(-1,Math.min(1,v))*32767;this.port.postMessage(s,[s.buffer]);this.t=[];this.n=0}}return true}})`;
   const duree = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-  const INVITE = tr("Touche le champ et dis ce que tu veux écouter.");
+  const INVITE = tr("Écris, ou touche le micro et dis ce que tu veux écouter.");
 
   /* modèle de l'appareil qui affiche la page (tablette ou téléphone Android) : son lecteur porte souvent ce nom */
   const simple = (t) => String(t ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -206,18 +206,14 @@ import { tr } from "./langue.js";
       const carte = el("ha-card");
       const form = el("form");
       this.champ = el("input");
-      Object.assign(this.champ, { type: "search", readOnly: true, placeholder: tr("Artiste, titre, album…"), enterKeyHint: "search", autocomplete: "off" });
+      Object.assign(this.champ, { type: "search", placeholder: tr("Artiste, titre, album…"), enterKeyHint: "search", autocomplete: "off" });
       this.champ.setAttribute("aria-label", tr("Chercher une musique"));
       /* la recherche part toute seule quand on arrête d'écrire ou de dicter */
       this.champ.addEventListener("input", () => { clearTimeout(this.attente); this.attente = setTimeout(() => this.chercher(), 900); });
-      /* toucher le champ : on écoute ; le clavier ne s'ouvre que par son bouton */
-      this.champ.addEventListener("click", () => { if (this.champ.readOnly) this.ecouter(); });
-      this.champ.addEventListener("blur", () => { this.champ.readOnly = true; });
       form.addEventListener("submit", (e) => { e.preventDefault(); this.champ.blur(); this.chercher(true); });
       const effacer = this.bouton("rond", "mdi:close", tr("Effacer"), () => { this.arreter(); this.champ.value = ""; this.chercher(); });
-      const clavier = this.bouton("rond", "mdi:keyboard", tr("Écrire au clavier"), () => { this.arreter(); this.champ.readOnly = false; this.champ.focus(); });
       this.micro = this.bouton("rond micro", "mdi:microphone", tr("Dicter"), () => this.ecouter());
-      form.append(this.champ, effacer, clavier, this.micro);
+      form.append(this.champ, effacer, this.micro);
       this.choix = el("select");
       this.choix.setAttribute("aria-label", tr("Lecteur"));
       this.choix.addEventListener("change", () => {
@@ -397,7 +393,7 @@ import { tr } from "./langue.js";
       } catch {
         if (this.ecoute !== e) return;
         this.arreter();
-        this.dire(tr("Micro indisponible : autorise-le pour cette page, ou écris au clavier."));
+        this.dire(tr("Micro indisponible : autorise-le pour cette page, ou écris dans le champ."));
       }
     }
     envoyer(e) {

@@ -2,7 +2,7 @@
 
 ## 0.6.0
 
-- **New card, Music**: tap the field and say what you want to hear (or type it), then pick from the results. It needs Music Assistant.
+- **New card, Music**: tap the microphone and say what you want to hear, or type it in the field, then pick from the results. It needs Music Assistant.
 - **This device** is the default player: a browser plays the sound itself, relayed by Home Assistant (with [sendspin-js](https://github.com/Sendspin/sendspin-js), Apache-2.0). Another player can be chosen at any time, and the music moves to it.
 - **Now playing**: title, artist, buttons, and a progress bar to jump in the track.
 - **Lock screen and notifications** (in a browser): cover, position, previous, pause and next.
