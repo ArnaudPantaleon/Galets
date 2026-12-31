@@ -1659,3 +1659,5 @@ for (const [name, card] of Object.entries({
   setInterval(suivre, 1500);
 })();
 
+/* le curseur liquide sert aussi à la carte chauffage */
+export { vague, LECTEUR };

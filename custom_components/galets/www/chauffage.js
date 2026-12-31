@@ -1,6 +1,7 @@
-/* Galets : radiateur connecté (entité climate), six dessins animés, réglage aux boutons ou en glissant sur le dessin. Aucune dépendance. */
+/* Galets : radiateur connecté (entité climate), six dessins animés, réglage en glissant sur le curseur ou sur le dessin. Aucune dépendance. */
 import { tr, LIEU } from "./langue.js";
 import { vide, premier } from "./vide.js";
+import { vague, LECTEUR } from "./galets.js";
 (() => {
   const rep = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("");
   const DESSINS = {
@@ -34,11 +35,12 @@ import { vide, premier } from "./vide.js";
     .chauffe .galet{animation:galet 3s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
     .chauffe .serviette{animation:balance 4s ease-in-out infinite;transform-box:fill-box;transform-origin:top}
     .vise{position:absolute;inset:0;display:grid;place-content:center;font-size:38px;font-weight:700;pointer-events:none;text-shadow:0 0 8px var(--card-background-color,#fff),0 0 18px var(--card-background-color,#fff)}
-    .reglage{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px}
-    .cible{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+    .lg{margin-top:4px;background:rgba(127,127,127,.22);justify-content:center;cursor:ew-resize;touch-action:pan-y;--primary-color:#b4b2a9}
+    .chauffe .lg{--primary-color:#d85a30}.repos .lg{--primary-color:#ba7517}
+    .lg:focus-visible{outline:2px solid var(--primary-text-color)}
+    .cible{position:relative;pointer-events:none;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px rgba(0,0,0,.7)}
     button{font:inherit;font-weight:700;border:0;cursor:pointer;color:inherit;background:rgba(127,127,127,.18);-webkit-tap-highlight-color:transparent}
     button:focus-visible{outline:2px solid var(--primary-color)}
-    .pm{width:44px;height:40px;border-radius:20px 12px;font-size:22px}
     .modes{display:flex;gap:6px;margin-top:8px;justify-content:center}
     .modes button{flex:1 1 0;min-width:0;max-width:52px;height:40px;padding:0;display:grid;place-items:center;border-radius:20px 12px}
     .modes ha-icon{--mdc-icon-size:20px}
@@ -62,56 +64,65 @@ import { vide, premier } from "./vide.js";
       this._vu = this._modes = undefined;
       const root = this.shadowRoot || this.attachShadow({ mode: "open" });
       const dessin = DESSINS[config.design] ?? DESSINS.fonte;
-      root.innerHTML = `<style>${CSS}</style><ha-card>
+      root.innerHTML = `<style>${LECTEUR}${CSS}</style><ha-card>
         <div class="haut"><div class="n"></div><div class="e" aria-live="polite"></div></div>
         <div class="scene" role="slider" tabindex="0" aria-label="${tr("Température voulue : glisser vers la droite pour chauffer plus")}">
           <svg viewBox="0 0 180 136" aria-hidden="true"><g class="r">${dessin}</g><g class="w"><path d="M50 30q-7-6 0-12t0-12"/><path d="M90 30q-7-6 0-12t0-12"/><path d="M130 30q-7-6 0-12t0-12"/></g></svg>
           <div class="vise" hidden></div></div>
-        <div class="reglage"><button class="pm" data-pas="-1" aria-label="${tr("Moins chaud")}">−</button><div class="cible"></div><button class="pm" data-pas="1" aria-label="${tr("Plus chaud")}">+</button></div>
+        <div class="lg" role="slider" tabindex="0" aria-label="${tr("Température voulue")}"><div class="eau"><div class="corps"></div></div><div class="cible"></div></div>
         <div class="modes"></div></ha-card>`;
       (window.galetsSurfaces ??= new Set()).add(this);
       const $ = (q) => root.querySelector(q), scene = $(".scene");
-      root.querySelectorAll(".pm").forEach((b) => b.addEventListener("click", () => this.viser(this.cible() + Number(b.dataset.pas) * this.pas(), 700)));
-      /* glisser : la température suit le doigt depuis la consigne actuelle, envoyée au lâcher */
-      let depart = null;
-      scene.addEventListener("pointerdown", (e) => {
-        if (!this.reglable()) return;
-        depart = { x: e.clientX, t: this.cible(), glisse: false };
-        scene.setPointerCapture?.(e.pointerId);
-      });
-      scene.addEventListener("pointermove", (e) => {
-        if (!depart) return;
-        const dx = e.clientX - depart.x;
-        if (!depart.glisse && Math.abs(dx) < 8) return; /* un simple toucher ne change rien */
-        depart.glisse = true;
-        this.viser(depart.t + Math.round(dx / 22) * this.pas(), null);
-      });
-      const fin = (envoyer) => {
-        if (!depart) return;
-        const { glisse } = depart;
-        depart = null;
-        if (glisse) envoyer ? this.envoyer() : this.oublier();
+      /* sur le dessin, la température suit le doigt depuis la consigne ; sur le curseur, la position la donne.
+         Dans les deux cas un simple toucher ne change rien, et l'ordre part au lâcher. */
+      const barre = $(".lg");
+      $(".eau").append(vague(7), vague(9));
+      const glisser = (zone, calculer) => {
+        let depart = null;
+        zone.addEventListener("pointerdown", (e) => {
+          if (!this.reglable()) return;
+          depart = { x: e.clientX, t: this.cible(), glisse: false };
+          zone.setPointerCapture?.(e.pointerId);
+        });
+        zone.addEventListener("pointermove", (e) => {
+          if (!depart) return;
+          if (!depart.glisse && Math.abs(e.clientX - depart.x) < 8) return;
+          depart.glisse = true;
+          this.viser(calculer(e, depart), null);
+        });
+        const fin = (envoyer) => {
+          if (!depart) return;
+          const { glisse } = depart;
+          depart = null;
+          if (glisse) envoyer ? this.envoyer() : this.oublier();
+        };
+        zone.addEventListener("pointerup", () => fin(true));
+        zone.addEventListener("pointercancel", () => fin(false));
+        zone.addEventListener("keydown", (e) => {
+          const sens = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+          if (!sens || !this.reglable()) return;
+          e.preventDefault();
+          this.viser(this.cible() + sens * this.pas(), 700);
+        });
       };
-      scene.addEventListener("pointerup", () => fin(true));
-      scene.addEventListener("pointercancel", () => fin(false));
-      scene.addEventListener("keydown", (e) => {
-        const sens = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-        if (!sens || !this.reglable()) return;
-        e.preventDefault();
-        this.viser(this.cible() + sens * this.pas(), 700);
+      glisser(scene, (e, depart) => depart.t + Math.round((e.clientX - depart.x) / 22) * this.pas());
+      glisser(barre, (e) => {
+        const r = barre.getBoundingClientRect(), [bas, haut] = this.bornes(), pas = this.pas();
+        return bas + Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (haut - bas) / pas) * pas;
       });
       $(".n").addEventListener("click", () => this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: this.config.entity } })));
       if (this._hass) this.hass = this._hass;
     }
     etat() { return this._hass?.states[this.config.entity]; }
     pas() { return this.etat()?.attributes.target_temp_step || .5; }
+    bornes() { const a = this.etat()?.attributes ?? {}; return [a.min_temp ?? 7, a.max_temp ?? 30]; }
     reglable() { const s = this.etat(); return Boolean(s) && s.state !== "off" && s.state !== "unavailable" && Number.isFinite(s.attributes.temperature); }
     cible() { return this._vise ?? this.etat()?.attributes.temperature; }
     /* attente : null pendant le glissement, sinon le délai avant l'envoi (plusieurs appuis = un seul ordre) */
     viser(t, attente) {
       if (!this.reglable()) return;
-      const a = this.etat().attributes;
-      this._vise = Math.round(Math.min(a.max_temp ?? 30, Math.max(a.min_temp ?? 7, t)) * 10) / 10;
+      const [bas, haut] = this.bornes();
+      this._vise = Math.round(Math.min(haut, Math.max(bas, t)) * 10) / 10;
       clearTimeout(this._envoi);
       clearTimeout(this._abandon);
       if (attente) this._envoi = setTimeout(() => this.envoyer(), attente);
@@ -155,13 +166,17 @@ import { vide, premier } from "./vide.js";
       $(".n").textContent = this.config.name || a.friendly_name || tr("Radiateur");
       $(".e").textContent = absent ? (s ? tr("Indisponible") : tr("Radiateur introuvable")) : [a.current_temperature != null && `${degres(a.current_temperature)} ${tr("dans la pièce")}`,
         classe === "chauffe" ? tr("en chauffe") : classe === "repos" ? tr("au repos") : tr("éteint")].filter(Boolean).join(" · ");
-      $(".reglage").hidden = fixe;
+      const barre = $(".lg"), [bas, haut] = this.bornes();
+      barre.hidden = fixe;
+      barre.classList.toggle("joue", classe === "chauffe");
+      $(".eau").style.width = `${Math.min(100, Math.max(6, ((cible - bas) / (haut - bas)) * 100))}%`;
       $(".cible").textContent = degres(cible);
       $(".vise").hidden = !glisse;
       $(".vise").textContent = degres(cible);
-      const scene = $(".scene");
-      scene.setAttribute("aria-disabled", fixe);
-      for (const [cle, v] of [["aria-valuemin", a.min_temp ?? 7], ["aria-valuemax", a.max_temp ?? 30], ["aria-valuenow", cible ?? 0]]) scene.setAttribute(cle, v);
+      for (const zone of [$(".scene"), barre]) {
+        zone.setAttribute("aria-disabled", fixe);
+        for (const [cle, v] of [["aria-valuemin", bas], ["aria-valuemax", haut], ["aria-valuenow", cible ?? 0]]) zone.setAttribute(cle, v);
+      }
       this.boutons(absent ? {} : a, s?.state);
     }
     boutons(a, etat) {
