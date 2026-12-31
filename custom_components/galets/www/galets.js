@@ -1208,19 +1208,36 @@ class GaletsAlarme extends Galet {
     this.buttons = GaletsAlarme.MODES.map(([state, service, label, mdi, color]) => {
       const button = el("button");
       button.style.setProperty("--accent", color);
-      button.append(icon(mdi), el("span", "", label));
+      const texte = el("span", "", label);
+      button.append(icon(mdi), texte);
       button.onclick = () => {
         // Si la centrale exige un code, la fiche Home Assistant le demande.
         if (this.state()?.attributes.code_format) return this.moreInfo();
+        // Désarmer demande deux touchers : un seul ne doit jamais ouvrir la maison.
+        if (state === "disarmed" && this.state()?.state !== "disarmed" && !this.asking) {
+          texte.textContent = tr("Confirmer ?");
+          this.asking = setTimeout(() => this.oublier(), 4000);
+          return;
+        }
+        this.oublier();
         this.hass.callService("alarm_control_panel", service, { entity_id: this.config.entity });
       };
       modes.append(button);
+      if (state === "disarmed") this.oublier = () => {
+        clearTimeout(this.asking);
+        this.asking = null;
+        texte.textContent = label;
+      };
       return { state, button, mdi, color };
     });
     card.append(head, modes);
     root.append(card);
   }
+  disconnectedCallback() {
+    this.oublier?.();
+  }
   update() {
+    this.oublier();
     const s = this.state();
     this.value_.textContent = this.text(s);
     const current = this.buttons.find((b) => b.state === s?.state);

@@ -3,6 +3,8 @@
 ## 0.6.4
 
 - Lighter animations: snow drawn at 30 frames per second, background glows and card icons move in small steps.
+- Disarming the alarm from its card now takes two taps.
+- The egg chosen on the kitchen timer survives a page reload, even without a helper.
 
 ## 0.6.3
 

@@ -248,11 +248,14 @@ import { tr, LIEU } from "./langue.js";
       this.dessiner();
     }
     oeuf() {
-      const v = this.config.oeuf ? this._hass.states[this.config.oeuf]?.state : this.local;
+      const v = this.config.oeuf ? this._hass.states[this.config.oeuf]?.state : (this.local === undefined ? this.garde() : this.local);
       return OEUFS[v] ? v : null;
     }
+    /* sans liste « oeuf », le choix est gardé sur cet appareil pour survivre à un rechargement */
+    garde() { try { return localStorage.getItem(`galets_oeuf_${this.config.entity}`); } catch { return null; } }
     noter(v) {
       this.local = v;
+      try { localStorage.setItem(`galets_oeuf_${this.config.entity}`, v ?? "aucun"); } catch { /* stockage refusé */ }
       if (this.config.oeuf) this._hass.callService("input_select", "select_option", { entity_id: this.config.oeuf, option: v ?? "aucun" });
     }
     cuire(cle) {
