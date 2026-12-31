@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.5
+
+### Fixed
+- 3D house: motion from cameras that only report events (Ring) now shows the alert.
+
 ## 0.8.4
 
 ### Added

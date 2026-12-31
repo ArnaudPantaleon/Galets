@@ -17,6 +17,7 @@ import { vague, LECTEUR } from "./galets.js";
   /* ces interrupteurs commandent autre chose qu’une lampe : toujours confirmer */
   const SENSIBLE = /sirene|siren|alarm|portail|porte|garage|gate|door|serrure|lock|gache|congel|freezer|frigo|fridge|box|router|serveur|server|nas\b|pompe|pump|chaudiere|boiler|chauffe/;
   const REGLAGE = /detection|motion|child.?lock|securite.?enfant|indicat|[ _]led\b|permit.?join|do.?not.?disturb|ne.?pas.?deranger|shuffle|repeat|update/;
+  const MINUTE = 60000;
   const simple = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const SAISONS = { hiver: "linear-gradient(#5d6f9e,#c9b7c4)", printemps: "linear-gradient(#6fb0e8,#e7f3df)", ete: "linear-gradient(#3d93e6,#ffe2ad)", automne: "linear-gradient(#7d8fae,#f0c58f)" };
   const saisonDe = (mois) => mois < 2 || mois === 11 ? "hiver" : mois < 5 ? "printemps" : mois < 8 ? "ete" : "automne";
@@ -117,7 +118,7 @@ import { vague, LECTEUR } from "./galets.js";
     const appareil = (id) => hass.entities[id]?.device_id;
     for (const p of pieces) {
       const cameras = new Set(p.cameras.map(appareil).filter(Boolean));
-      p.mouvements = Object.keys(hass.entities).filter((id) => id.startsWith("binary_sensor.") && ["motion", "occupancy"].includes(hass.states[id]?.attributes.device_class) && cameras.has(appareil(id)));
+      p.mouvements = Object.keys(hass.entities).filter((id) => /^(binary_sensor|event)\./.test(id) && ["motion", "occupancy"].includes(hass.states[id]?.attributes.device_class) && cameras.has(appareil(id)));
     }
     /* dehors, ou sans lampe connectée, un interrupteur ordinaire est celui de la lumière */
     for (const p of pieces) p.eclairage = DEHORS.includes(p.type) || !p.lumieres.length ? [...p.lumieres, ...p.interrupteurs.filter((id) => !p.sensibles.includes(id))] : p.lumieres;
@@ -155,7 +156,8 @@ import { vague, LECTEUR } from "./galets.js";
       lavage: p.lavage.some((id) => on(id) || nombre(s(id)?.state) > 10),
       porte: ouvertPorte(s(p.portes[0])),
       camera: p.cameras.some((id) => !["unavailable", "unknown", undefined].includes(s(id)?.state)),
-      mouvement: p.mouvements.some(on),
+      /* certaines caméras (Ring) n’envoient qu’un événement daté : l’alerte dure une minute */
+      mouvement: p.mouvements.some((id) => id.startsWith("event.") ? Date.now() - Date.parse(s(id)?.state) < MINUTE : on(id)),
       pc: p.pcs.some((id) => !["off", "unavailable", "unknown", "not_home", undefined].includes(s(id)?.state)),
     };
   };
@@ -190,6 +192,7 @@ import { vague, LECTEUR } from "./galets.js";
       this._oeil?.disconnect();
       this._taille?.disconnect();
       clearTimeout(this._reveil);
+      clearTimeout(this._oubli);
       cancelAnimationFrame(this._image);
       this._image = 0;
       this.shadowRoot?.querySelector("dialog")?.close();
@@ -215,6 +218,10 @@ import { vague, LECTEUR } from "./galets.js";
         charger().then((M) => { this._M = M; this.hass = this._hass; }).catch(() => {});
         return;
       }
+      /* un mouvement daté s’efface tout seul : on repasse quand sa minute est écoulée */
+      const fins = this._pieces.flatMap((p) => p.mouvements).filter((id) => id.startsWith("event.")).map((id) => Date.parse(hass.states[id]?.state) + MINUTE - Date.now()).filter((v) => v > 0);
+      clearTimeout(this._oubli);
+      if (fins.length) this._oubli = setTimeout(() => { this.hass = this._hass; }, Math.min(...fins) + 200);
       /* on ne touche à rien tant qu'aucun appareil de la maison n'a changé */
       const cle = JSON.stringify([this._pieces.map((p) => lireEtat(hass, p)), this._velux.map((id) => ouvertVelux(hass.states[id])), this.dehors(), this.puissance(), hass.states[this._energie]?.state,
         this._pieces.flatMap((p) => [...p.lumieres, ...p.prises, ...p.interrupteurs].map((id) => hass.states[id]?.state))]);
