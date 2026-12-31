@@ -24,7 +24,7 @@ import { vague, LECTEUR } from "./galets.js";
     .scene{position:relative;cursor:ew-resize;touch-action:pan-y;user-select:none;-webkit-user-select:none;border-radius:16px}
     .scene:focus-visible{outline:2px solid var(--primary-color)}
     .fixe .scene{cursor:default}
-    svg{display:block;width:100%;max-height:112px}
+    .scene svg{display:block;width:100%;max-height:112px}
     .r{color:#b4b2a9}.chauffe .r{color:#d85a30}.repos .r{color:#ba7517}
     .c{fill:currentColor}.t{fill:none;stroke:currentColor;stroke-linecap:round}.pied{stroke:#5f5e5a;stroke-width:6}
     .rainure{stroke:#fff;stroke-opacity:.35;stroke-width:4;stroke-linecap:round}
