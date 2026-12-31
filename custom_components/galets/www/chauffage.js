@@ -13,15 +13,17 @@ import { vide, premier } from "./vide.js";
   };
   const NOMS = { off: tr("Arrêt"), heat: tr("Chauffe"), auto: tr("Auto"), cool: tr("Froid"), heat_cool: tr("Chaud / froid"), dry: tr("Sec"), fan_only: tr("Ventilation"),
     none: tr("Aucun"), comfort: tr("Confort"), eco: tr("Éco"), away: tr("Absent"), boost: tr("Boost"), sleep: tr("Nuit"), home: tr("Présent"), activity: tr("Activité"), frost_protection: tr("Hors gel") };
+  const ICONES = { off: "mdi:power", heat: "mdi:fire", auto: "mdi:calendar-sync", cool: "mdi:snowflake", heat_cool: "mdi:sun-snowflake-variant", dry: "mdi:water-percent", fan_only: "mdi:fan",
+    comfort: "mdi:sofa", eco: "mdi:leaf", away: "mdi:home-export-outline", boost: "mdi:rocket-launch", sleep: "mdi:sleep", home: "mdi:home", activity: "mdi:run", frost_protection: "mdi:snowflake-thermometer" };
   const CSS = `
-    ha-card:not(.galets-vide){display:block;padding:14px 16px 16px;border-radius:28px 14px;overflow:hidden}
+    ha-card:not(.galets-vide){display:block;padding:10px 14px 12px;border-radius:28px 14px;overflow:hidden}
     [hidden]{display:none!important}
     .haut{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
     .n{font-weight:700;font-size:15px}.e{font-size:13px;color:var(--secondary-text-color)}
     .scene{position:relative;cursor:ew-resize;touch-action:pan-y;user-select:none;-webkit-user-select:none;border-radius:16px}
     .scene:focus-visible{outline:2px solid var(--primary-color)}
     .fixe .scene{cursor:default}
-    svg{display:block;width:100%;max-height:190px}
+    svg{display:block;width:100%;max-height:112px}
     .r{color:#b4b2a9}.chauffe .r{color:#d85a30}.repos .r{color:#ba7517}
     .c{fill:currentColor}.t{fill:none;stroke:currentColor;stroke-linecap:round}.pied{stroke:#5f5e5a;stroke-width:6}
     .rainure{stroke:#fff;stroke-opacity:.35;stroke-width:4;stroke-linecap:round}
@@ -31,14 +33,16 @@ import { vide, premier } from "./vide.js";
     .chauffe .pouls{animation:pouls 2.4s ease-in-out infinite}
     .chauffe .galet{animation:galet 3s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
     .chauffe .serviette{animation:balance 4s ease-in-out infinite;transform-box:fill-box;transform-origin:top}
-    .vise{position:absolute;inset:0;display:grid;place-content:center;font-size:44px;font-weight:700;pointer-events:none;text-shadow:0 0 8px var(--card-background-color,#fff),0 0 18px var(--card-background-color,#fff)}
-    .reglage{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
-    .cible{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+    .vise{position:absolute;inset:0;display:grid;place-content:center;font-size:38px;font-weight:700;pointer-events:none;text-shadow:0 0 8px var(--card-background-color,#fff),0 0 18px var(--card-background-color,#fff)}
+    .reglage{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px}
+    .cible{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
     button{font:inherit;font-weight:700;border:0;cursor:pointer;color:inherit;background:rgba(127,127,127,.18);-webkit-tap-highlight-color:transparent}
     button:focus-visible{outline:2px solid var(--primary-color)}
-    .pm{width:52px;height:52px;border-radius:24px 14px 22px 16px;font-size:26px}
-    .modes{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;justify-content:center}
-    .modes button{min-height:40px;padding:0 16px;border-radius:20px 12px;font-size:13px}
+    .pm{width:44px;height:40px;border-radius:20px 12px;font-size:22px}
+    .modes{display:flex;gap:6px;margin-top:8px;justify-content:center}
+    .modes button{flex:1 1 0;min-width:0;max-width:52px;height:40px;padding:0;display:grid;place-items:center;border-radius:20px 12px}
+    .modes ha-icon{--mdc-icon-size:20px}
+    .modes .debut{margin-left:8px}
     .modes button[aria-pressed=true]{background:var(--primary-color);color:var(--text-primary-color,#fff)}
     .attente .cible,.attente .e{animation:attente 1.2s ease-in-out infinite}
     @keyframes monte{0%{transform:translateY(12px);opacity:0}40%{opacity:1}100%{transform:translateY(-14px);opacity:0}}
@@ -169,7 +173,13 @@ import { vide, premier } from "./vide.js";
       this._modes = cle;
       zone.replaceChildren(...liste.map(([type, mode, actif]) => {
         const b = document.createElement("button");
-        b.textContent = NOMS[mode] ?? mode;
+        const nom = NOMS[mode] ?? mode, ico = document.createElement("ha-icon");
+        ico.setAttribute("icon", ICONES[mode] ?? "mdi:tune-variant");
+        ico.setAttribute("aria-hidden", "true");
+        b.append(ico);
+        /* le nom reste lisible au survol et par les lecteurs d'écran */
+        b.title = nom;
+        b.setAttribute("aria-label", nom);
         b.setAttribute("aria-pressed", actif);
         b.onclick = () => {
           this.oublier();
@@ -179,6 +189,8 @@ import { vide, premier } from "./vide.js";
         };
         return b;
       }));
+      const i = liste.findIndex(([t]) => t === "preset_mode");
+      if (i > 0) zone.children[i].classList.add("debut");
     }
     getCardSize() { return 5; }
     getGridOptions() { return { columns: "full", rows: "auto" }; }

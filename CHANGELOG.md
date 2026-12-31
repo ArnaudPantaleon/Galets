@@ -2,7 +2,7 @@
 
 ## 0.7.0
 
-- New heating card for connected radiators (climate entities): six animated designs, target temperature with buttons or by sliding on the drawing, modes and presets.
+- New heating card for connected radiators (climate entities): six animated designs, target temperature with buttons or by sliding on the drawing, modes and presets as icons on one line.
 
 ## 0.6.6
 
