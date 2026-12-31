@@ -2,7 +2,7 @@
 
 ## 0.8.0
 
-- New house card: the home cut in half, one room per area and per floor, with lights, temperature, openings, heating, alerts and presence; touch a room to control it.
+- New house card: a 3D home with one room per area and per floor. Lights, radiators, windows, shutters, skylights and the washing machine are animated from their state, with a decor per season; touch a room to see it up close and control it. Options: `types` (decor per area), `exclure`, `velux`, `meteo`, `puissance`, `energie`.
 
 ## 0.7.0
 

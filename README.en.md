@@ -83,7 +83,7 @@ Everyone chooses their own alerts, from their own account:
 | Empty home | Everyone has left and the alarm is off: one button arms it |
 | Batteries, tampering, cold rooms | Before it becomes a problem |
 | Calendar, bins, timers | At the right time, with words to ignore |
-| House | The home cut in half, room by room; touch a room to control it |
+| House | A 3D home, one room per area: lights, radiators, windows, shutters and washing machine come alive; touch a room to see it up close and control it |
 | Heating | Six animated radiators to choose from, set by sliding your finger |
 
 **Alerts are on for everyone as soon as Galets is installed.** Each person turns off the ones they do not want, or all of them at once. To receive them, the phone must have the Home Assistant app and be linked to the person in **Settings > People**.

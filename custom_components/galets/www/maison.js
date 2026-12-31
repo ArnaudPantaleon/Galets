@@ -1,158 +1,542 @@
-/* Galets : la maison en coupe, une case par pièce de Home Assistant (rangées par étage). Aucune dépendance. */
+/* Galets : la maison en 3D. Une pièce par pièce de Home Assistant, qui vit au rythme des appareils. Les images (maison3d/) sont des rendus maison. Aucune dépendance. */
 import { tr, LIEU } from "./langue.js";
 import { vide } from "./vide.js";
+import { vague, LECTEUR } from "./galets.js";
 (() => {
-  const OUVRANTS = ["door", "window", "garage_door", "opening"], PRESENCE = ["motion", "occupancy", "presence"], DANGER = ["smoke", "gas", "moisture", "carbon_monoxide"];
+  const BASE = new URL("./maison3d/", import.meta.url), NS = "http://www.w3.org/2000/svg";
+  let meta;
+  const charger = () => (meta ??= fetch(new URL("meta.json", BASE)).then((r) => r.json()).catch((e) => { meta = undefined; throw e; }));
+
+  /* le décor d'une pièce se devine à son nom ; « types » dans la configuration a le dernier mot */
+  const DECORS = [["enfant", /enfant|kid|bebe|nursery/], ["chambre", /chambre|bedroom|parent/], ["salon", /salon|sejour|living|lounge/], ["cuisine", /cuisine|kitchen/],
+    ["bain", /sdb|bain|douche|bath|toilet|wc/], ["garage", /garage|carport/], ["buanderie", /buanderie|laundry|cellier/], ["technique", /technique|cave|chaufferie|sous.?sol|maison|utility/],
+    ["atelier", /atelier|bureau|office|travaux|workshop/]];
+  const RANG = ["technique", "garage", "buanderie", "atelier", "cuisine", "grenier", "salon", "bain", "enfant", "chambre"];
+  const decor = (zone, nom) => { const t = `${zone} ${nom}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return DECORS.find(([, r]) => r.test(t))?.[0] ?? "grenier"; };
+  const SAISONS = { hiver: "linear-gradient(#5d6f9e,#c9b7c4)", printemps: "linear-gradient(#6fb0e8,#e7f3df)", ete: "linear-gradient(#3d93e6,#ffe2ad)", automne: "linear-gradient(#7d8fae,#f0c58f)" };
+  const saisonDe = (mois) => mois < 2 || mois === 11 ? "hiver" : mois < 5 ? "printemps" : mois < 8 ? "ete" : "automne";
+
+  const GRIS = [150, 154, 160], TEINTES = [[7, [70, 150, 255]], [12, [150, 200, 255]], [16, [255, 238, 215]], [19, [255, 180, 90]], [22, [255, 125, 50]], [28, [240, 50, 40]]];
+  const teinte = (t) => { let i = 1; while (i < TEINTES.length - 1 && t > TEINTES[i][0]) i++; const [a, ca] = TEINTES[i - 1], [b, cb] = TEINTES[i], k = Math.min(1, Math.max(0, (t - a) / (b - a))); return ca.map((v, n) => v + (cb[n] - v) * k); };
+
+  const el = (t, a = {}, p) => { const n = document.createElementNS(NS, t); for (const k in a) n.setAttribute(k, a[k]); p?.append(n); return n; };
+  const pts = (q) => q.map((p) => p.join(",")).join(" ");
+  const html = (t, cls, texte) => { const n = document.createElement(t); if (cls) n.className = cls; if (texte !== undefined) n.textContent = texte; return n; };
+  const nombre = (s) => { const n = parseFloat(s); return Number.isFinite(n) ? n : undefined; };
+  const ecrit = (n, d = 1) => n.toLocaleString(LIEU, { maximumFractionDigits: d });
+
   const CSS = `
-    ha-card:not(.galets-vide){display:block;padding:12px 12px 14px;border-radius:28px 14px}
+    ha-card:not(.galets-vide){display:block;padding:6px;border-radius:40px 22px 36px 24px;overflow:hidden}
     [hidden]{display:none!important}
-    .haut{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:0 4px}
-    .n{font-weight:700;font-size:15px}.e{font-size:13px;color:var(--secondary-text-color)}
-    button{font:inherit;color:inherit;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
-    button:focus-visible{outline:2px solid var(--primary-color)}
-    .toit{display:block;width:100%;height:42px;margin-top:6px}
-    .toit path{fill:#c05a3c}.toit rect{fill:#8d5a47}
-    .murs{border:5px solid #c05a3c;border-top:0;border-radius:0 0 18px 18px;overflow:hidden;background:#c05a3c;display:grid;gap:5px}
-    .etage{display:flex;flex-wrap:wrap;gap:5px}
-    .piece{position:relative;flex:1 1 96px;min-width:0;height:96px;padding:6px 8px;text-align:left;background:var(--card-background-color,#fff);color:var(--primary-text-color);display:flex;flex-direction:column;justify-content:space-between;transition:background .4s}
-    .piece.eclairee{background:#ffe7a3;color:#3d2c00}
-    .piece.danger{animation:danger 1s ease-in-out infinite}
-    .piece[aria-expanded=true]{box-shadow:inset 0 0 0 3px var(--primary-color)}
-    .nom{font-weight:700;font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-    .temp{font-size:12px;opacity:.75}
-    .signes{display:flex;gap:6px;align-items:flex-end;--mdc-icon-size:18px;min-height:30px}
-    .signes .alerte{color:#c62828}.signes .chaud{color:#d85a30;animation:pouls 2s ease-in-out infinite}.signes .allume{color:#b77900}
-    .qui{width:22px;height:28px;margin-left:auto;animation:respire 3s ease-in-out infinite;transform-origin:bottom}
-    .qui circle,.qui path{fill:#0097b2}
-    .detail{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
-    .detail button{min-height:40px;padding:0 14px;border-radius:20px 12px;background:rgba(127,127,127,.18);display:flex;gap:8px;align-items:center;font-size:13px;font-weight:700;--mdc-icon-size:20px}
-    .detail button[aria-pressed=true]{background:var(--primary-color);color:var(--text-primary-color,#fff)}
-    .detail button.attente{animation:pouls 1s ease-in-out infinite}
-    @keyframes respire{50%{transform:scaleY(.93)}}
-    @keyframes pouls{50%{opacity:.45}}
-    @keyframes danger{50%{background:#f6b0a8}}
+    #cadre{position:relative;overflow:hidden;border-radius:36px 18px 32px 20px;aspect-ratio:var(--forme,4/3)}
+    #vue{display:block;width:100%;height:100%}
+    .tombe{animation:tombe .7s cubic-bezier(.2,.9,.3,1.15) both}@keyframes tombe{from{transform:translateY(-260px);opacity:0}}
+    .fondu{transition:opacity 1.1s ease}
+    #bulles{pointer-events:none;transition:opacity .6s}
+    .bulle rect{fill:#18221e;fill-opacity:.84;stroke:#ffffff44}.bulle text{fill:#f2f6f4;font:700 15px Montserrat,system-ui,sans-serif;text-anchor:middle}.bulle .al{fill:#ffb74d;font-size:13px}
+    .cible{fill:transparent;cursor:pointer;outline:none}.cible:hover,.cible:focus-visible{fill:#ffffff1a}
+    #grains{position:absolute;inset:0;pointer-events:none;overflow:hidden}#grains i{position:absolute;top:0;display:block;animation:chute linear infinite}
+    @keyframes chute{from{transform:translate(0,-5vh)}50%{transform:translate(3vw,35vh) rotate(180deg)}to{transform:translate(0,75vh) rotate(360deg)}}
+    #grains i.luciole{animation:luciole ease-in-out infinite alternate}@keyframes luciole{to{transform:translate(40px,-30px);opacity:.15}}
+    .onde{animation:monte 2.2s linear infinite}.vapeur{animation:monte 2.4s linear infinite}@keyframes monte{0%{transform:translateY(10px);opacity:0}40%{opacity:1}100%{transform:translateY(-22px);opacity:0}}
+    .fumee{animation:fumee 5s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes fumee{0%{transform:translate(0,0) scale(.4);opacity:0}25%{opacity:.7}100%{transform:translate(50px,-110px) scale(2.2);opacity:0}}
+    .defile{animation:defile 4s linear infinite}@keyframes defile{to{transform:translateX(-40px)}}
+    .vent{stroke-dasharray:14 30;animation:vent 1.1s linear infinite}@keyframes vent{to{stroke-dashoffset:-44}}
+    .flotte{animation:flotte 7s ease-in-out infinite}@keyframes flotte{25%{transform:translate(14px,-4px)}50%{transform:translate(30px,1px)}75%{transform:translate(12px,3px)}}
+    .tangue{animation:tangue 1.7s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 80%}@keyframes tangue{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+    .rond{animation:rond 2.6s ease-out infinite;transform-box:fill-box;transform-origin:center}@keyframes rond{from{transform:scale(.4);opacity:.9}to{transform:scale(1.5);opacity:0}}
+    .led{animation:led 1.3s steps(2,start) infinite}@keyframes led{50%{opacity:.15}}
+    .linge{animation:tourne .9s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes tourne{to{transform:rotate(360deg)}}
+    .dort *{animation-play-state:paused!important}
+    dialog{width:min(980px,96vw);max-height:92vh;overflow:auto;box-sizing:border-box;padding:12px;color:#f2f6f4;background:linear-gradient(155deg,#24332d,#131a17);border:1px solid #ffffff33;border-radius:44px 22px 38px 26px;font-family:Montserrat,system-ui,sans-serif}
+    dialog[open]{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(250px,1fr);gap:10px;animation:grandit .5s cubic-bezier(.2,.9,.3,1.1)}
+    dialog::backdrop{background:#0b100ecc}
+    @keyframes grandit{from{transform:scale(.3);opacity:0}}
+    @media(max-width:720px){dialog[open]{grid-template-columns:1fr}}
+    #grand{width:100%;max-height:74vh;align-self:center}
+    .entete{display:flex;justify-content:space-between;align-items:center;gap:8px}h2{margin:4px 0;font-size:20px}h4{margin:12px 0 6px;font-size:13px;color:#a9bdb4}
+    .rang{display:flex;gap:6px;flex-wrap:wrap}
+    button{font:700 13px Montserrat,system-ui,sans-serif;color:#fff;background:#ffffff1c;border:0;min-height:40px;padding:0 14px;cursor:pointer;border-radius:20px 12px}
+    button.oui{background:#8FC4A8;color:#131816}button.sur{background:#d85a30}
+    .pastille{width:40px;padding:0;border-radius:50% 42%}.pastille.oui{outline:3px solid #fff}
+    .attente{animation:attente 1s ease-in-out infinite}@keyframes attente{50%{opacity:.4}}
+    .lg{justify-content:center;margin-top:8px;cursor:ew-resize;touch-action:none}.lg b{position:relative;font-size:15px;text-shadow:0 1px 4px #000a;pointer-events:none}
+    p{margin:6px 0;font-size:14px}
     @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
-  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-  const icone = (nom, cls) => { const i = el("ha-icon", cls); i.setAttribute("icon", nom); return i; };
-  const personne = () => {
-    const boite = el("span", "qui");
-    boite.innerHTML = `<svg viewBox="0 0 22 28" width="22" height="28" aria-hidden="true"><circle cx="11" cy="7" r="6"/><path d="M2 28c0-9 3-14 9-14s9 5 9 14z"/></svg>`;
-    return boite;
-  };
 
-  /* les pièces qui contiennent quelque chose à montrer, de l'étage le plus haut au plus bas */
-  const lirePieces = (hass, exclure) => {
-    const pieces = new Map();
-    for (const [id, e] of Object.entries(hass.entities ?? {})) {
-      const zone = e.area_id ?? hass.devices?.[e.device_id]?.area_id;
-      if (!zone || !hass.areas?.[zone] || exclure.includes(zone) || e.hidden || e.entity_category || !hass.states[id]) continue;
-      const domaine = id.split(".")[0], classe = hass.states[id].attributes.device_class;
-      const type = domaine === "light" ? "lumiere" : domaine === "climate" ? "chauffage" : domaine === "cover" ? "volet" : domaine === "switch" ? "prise"
-        : domaine === "binary_sensor" ? (OUVRANTS.includes(classe) ? "ouvrant" : PRESENCE.includes(classe) ? "presence" : DANGER.includes(classe) ? "danger" : null)
-        : domaine === "sensor" && classe === "temperature" ? "temperature" : null;
-      if (!type) continue;
-      if (!pieces.has(zone)) pieces.set(zone, []);
-      pieces.get(zone).push({ id, type });
+  /* ---------- ce que Home Assistant sait de la maison ---------- */
+  const lirePieces = (hass, config) => {
+    const exclure = config.exclure ?? [], zones = new Map();
+    for (const [zone, a] of Object.entries(hass.areas ?? {})) {
+      if (exclure.includes(zone)) continue;
+      zones.set(zone, { zone, nom: a.name, niveau: hass.floors?.[a.floor_id]?.level ?? 0, type: config.types?.[zone] ?? decor(zone, a.name),
+        lumieres: [], prises: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], temperature: null });
     }
-    const niveau = (zone) => hass.floors?.[hass.areas[zone].floor_id]?.level ?? 0;
-    return [...pieces].map(([zone, liste]) => ({ zone, nom: hass.areas[zone].name, niveau: niveau(zone), liste: liste.sort((a, b) => a.id.localeCompare(b.id)) }))
-      .sort((a, b) => b.niveau - a.niveau || a.nom.localeCompare(b.nom));
+    for (const [id, e] of Object.entries(hass.entities ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
+      const piece = zones.get(e.area_id ?? hass.devices?.[e.device_id]?.area_id), s = hass.states[id];
+      if (!piece || !s || e.hidden || e.entity_category) continue;
+      const domaine = id.split(".")[0], classe = s.attributes.device_class, nom = `${id} ${s.attributes.friendly_name ?? ""}`.toLowerCase();
+      if (/lave.?linge|washing|washer/.test(nom) && ["switch", "sensor", "binary_sensor"].includes(domaine)) {
+        if (domaine !== "sensor" || classe === "power") piece.lavage.push(id);
+      } else if (domaine === "light") { if (!/screen|écran|ecran|[ _]led\b/.test(nom)) piece.lumieres.push(id); }
+      else if (domaine === "switch" && /lumi|lampe|plafonnier|applique/.test(nom)) piece.lumieres.push(id);
+      else if (domaine === "switch" && classe === "outlet") piece.prises.push(id);
+      else if (domaine === "climate") piece.chauffages.push(id);
+      else if (domaine === "cover" && classe !== "window" && classe !== "garage" && classe !== "gate") piece.volets.push(id);
+      else if (domaine === "binary_sensor" && (classe === "window" || classe === "opening") && !/velux/.test(nom)) piece.fenetres.push(id);
+      else if (domaine === "media_player" && classe === "tv") piece.teles.push(id);
+      else if (domaine === "sensor" && classe === "temperature" && !piece.temperature && !/cpu|batter|puce|chip|cible|target/.test(nom)) piece.temperature = id;
+    }
+    return [...zones.values()].sort((a, b) => a.niveau - b.niveau || RANG.indexOf(a.type) - RANG.indexOf(b.type) || a.nom.localeCompare(b.nom)).slice(0, 12);
+  };
+  const lireVelux = (hass, config) => (config.velux ?? Object.keys(hass.states).filter((id) => {
+    const s = hass.states[id], nom = `${id} ${s.attributes.friendly_name ?? ""}`.toLowerCase();
+    return (id.startsWith("cover.") && (s.attributes.device_class === "window" || /velux/.test(nom))) || (id.startsWith("binary_sensor.") && /velux/.test(nom));
+  }).sort()).filter((id) => hass.states[id]).slice(0, 2);
+  const ouvertVelux = (s) => !s ? 0 : s.entity_id?.startsWith("cover.") ? s.attributes.current_position ?? (s.state === "open" ? 80 : 0) : s.state === "on" ? 80 : 0;
+
+  const lireEtat = (hass, p) => {
+    const s = (id) => hass.states[id], on = (id) => s(id)?.state === "on";
+    const allumees = p.lumieres.filter(on), couleur = allumees.map((id) => s(id).attributes.rgb_color).find(Boolean);
+    const vif = allumees.map((id) => s(id).attributes.brightness).filter((v) => v != null);
+    const c = s(p.chauffages[0]), v = s(p.volets[0]);
+    return {
+      aLumiere: p.lumieres.length > 0, lumiere: allumees.length > 0, intensite: vif.length ? vif.reduce((a, b) => a + b, 0) / vif.length / 255 : 1,
+      couleur: couleur ? `rgb(${couleur})` : null,
+      temperature: nombre(s(p.temperature)?.state) ?? nombre(c?.attributes.current_temperature),
+      chauffage: c ? { consigne: nombre(c.attributes.temperature), marche: c.state !== "off" && c.state !== "unavailable" } : null,
+      volet: !v ? 0 : v.attributes.current_position != null ? 1 - v.attributes.current_position / 100 : v.state === "closed" ? 1 : 0,
+      fenetre: p.fenetres.some(on),
+      tele: p.teles.some((id) => !["off", "standby", "unavailable", "unknown", "idle"].includes(s(id)?.state)),
+      lavage: p.lavage.some((id) => on(id) || nombre(s(id)?.state) > 10),
+    };
   };
 
-  class GaletsMaison extends HTMLElement {
+  class GaletsMaison3d extends HTMLElement {
     static getStubConfig() { return {}; }
     setConfig(config) {
       this.config = config;
-      this._cle = null;
-      this._ouverte = null;
+      this._structure = this._pieces = null;
+      this._tuiles = [];
       const root = this.shadowRoot || this.attachShadow({ mode: "open" });
-      root.innerHTML = `<style>${CSS}</style><ha-card><div class="haut"><div class="n"></div><div class="e" aria-live="polite"></div></div>
-        <svg class="toit" viewBox="0 0 300 42" preserveAspectRatio="none" aria-hidden="true"><rect x="232" y="4" width="18" height="24"/><path d="M0 42L150 2l150 40z"/></svg>
-        <div class="murs"></div><div class="detail"></div></ha-card>`;
-      root.querySelector(".n").textContent = config.name || tr("Maison");
+      root.innerHTML = `<style>${LECTEUR}${CSS}</style><ha-card><div id="cadre"><svg id="vue" role="group"><defs id="defs"></defs><g id="scene"></g><g id="bulles"></g></svg><div id="grains"></div></div></ha-card><dialog></dialog>`;
+      root.querySelector("dialog").addEventListener("close", () => { this._vue = null; root.querySelector("dialog").textContent = ""; });
+      root.querySelector("dialog").addEventListener("click", (ev) => { if (ev.target.tagName === "DIALOG") ev.target.close(); });
       (window.galetsSurfaces ??= new Set()).add(this);
       if (this._hass) this.hass = this._hass;
     }
+    connectedCallback() {
+      this._structure = null;
+      this._eveil = false; /* la maison reprend vie à chaque ouverture de la page */
+      /* hors de l'écran, tout s'arrête : la tablette reste fluide */
+      this._oeil ??= new IntersectionObserver(([e]) => this.shadowRoot?.querySelector("ha-card")?.classList.toggle("dort", !e.isIntersecting));
+      this._oeil.observe(this);
+      this._taille ??= new ResizeObserver(() => { if (this._boite && this._tuiles.length) this.bulles(); });
+      this._taille.observe(this.shadowRoot.querySelector("#cadre"));
+      if (this._hass && this.config) this.hass = this._hass;
+    }
+    disconnectedCallback() {
+      this._oeil?.disconnect();
+      this._taille?.disconnect();
+      clearTimeout(this._reveil);
+      cancelAnimationFrame(this._image);
+      this._image = 0;
+      this.shadowRoot?.querySelector("dialog")?.close();
+    }
     set hass(hass) {
       const registres = [hass.entities, hass.devices, hass.areas, hass.floors];
-      if (!this._registres || registres.some((r, i) => r !== this._registres[i]) || this._cle === null) {
+      if (!this._pieces || registres.some((r, i) => r !== this._registres[i])) {
         this._registres = registres;
-        this._pieces = lirePieces(hass, this.config.exclure ?? []);
+        this._pieces = lirePieces(hass, this.config);
+        this._velux = lireVelux(hass, this.config);
+        this._meteo = this.config.meteo ?? Object.keys(hass.states).sort().find((id) => id.startsWith("weather.") && hass.states[id].attributes.temperature != null);
+        const energie = Object.keys(hass.states).filter((id) => hass.states[id].attributes.device_class === "energy" && /linky|enedis/i.test(id));
+        this._energie = this.config.energie ?? energie.find((id) => /hours|jour|today|daily/i.test(id)) ?? energie[0];
+        this._puissances = this.config.puissance ? [this.config.puissance] : Object.keys(hass.states).filter((id) => id.startsWith("sensor.") && hass.states[id].attributes.device_class === "power");
+        this._structure = null;
       }
       this._hass = hass;
-      const root = this.shadowRoot, pieces = this._pieces;
-      root.querySelector("ha-card:not(.galets-vide)").hidden = !pieces.length;
-      vide(this, pieces.length ? "" : tr("Range tes appareils dans des pièces (Paramètres → Pièces) et la maison se dessine toute seule."));
-      /* on ne redessine que si un appareil d'une pièce a changé */
-      const cle = pieces.map((p) => p.zone + p.nom + p.liste.map((x) => { const s = hass.states[x.id]; return `${s?.state}|${s?.attributes.hvac_action ?? ""}`; }).join()).join(";");
+      const vides = !this._pieces.length;
+      this.shadowRoot.querySelector("ha-card:not(.galets-vide)").hidden = vides;
+      vide(this, vides ? tr("Range tes appareils dans des pièces (Paramètres → Pièces) et la maison se dessine toute seule.") : "");
+      if (vides || !this.isConnected) return;
+      if (!this._M) {
+        charger().then((M) => { this._M = M; this.hass = this._hass; }).catch(() => {});
+        return;
+      }
+      /* on ne touche à rien tant qu'aucun appareil de la maison n'a changé */
+      const cle = JSON.stringify([this._pieces.map((p) => lireEtat(hass, p)), this._velux.map((id) => ouvertVelux(hass.states[id])), this.dehors(), this.puissance(), hass.states[this._energie]?.state,
+        this._pieces.flatMap((p) => [...p.lumieres, ...p.prises].map((id) => hass.states[id]?.state))]);
+      const structure = saisonDe(new Date().getMonth());
+      if (structure !== this._structure) { this._structure = structure; this._cle = cle; this.construire(structure); this.appliquer(); return; }
       if (cle === this._cle) return;
       this._cle = cle;
-      this.dessiner();
+      this.appliquer();
     }
-    resumer(piece) {
-      const etat = (x) => this._hass.states[x.id], actifs = (type) => piece.liste.filter((x) => x.type === type && etat(x)?.state === "on");
-      const capteur = piece.liste.find((x) => x.type === "temperature" && Number.isFinite(parseFloat(etat(x)?.state)));
-      const radiateur = piece.liste.find((x) => x.type === "chauffage");
-      const temperature = capteur ? parseFloat(etat(capteur).state) : radiateur ? etat(radiateur)?.attributes.current_temperature : undefined;
-      return { temperature, lumieres: actifs("lumiere").length, ouverts: actifs("ouvrant").length, presence: actifs("presence").length > 0, danger: actifs("danger").length > 0,
-        chauffe: piece.liste.some((x) => x.type === "chauffage" && etat(x)?.attributes.hvac_action === "heating") };
+    dehors() { return nombre(this._hass.states[this._meteo]?.attributes.temperature); }
+    puissance() {
+      const v = this._puissances.map((id) => { const s = this._hass.states[id], n = nombre(s?.state); return n === undefined ? undefined : s.attributes.unit_of_measurement === "kW" ? n * 1000 : n; }).filter((n) => n !== undefined);
+      return v.length ? Math.round(v.reduce((a, b) => a + b, 0)) : undefined;
     }
-    dessiner() {
-      const root = this.shadowRoot, murs = root.querySelector(".murs"), focus = root.activeElement?.dataset.zone;
-      const etages = new Map();
-      for (const piece of this._pieces) {
-        if (!etages.has(piece.niveau)) etages.set(piece.niveau, []);
-        etages.get(piece.niveau).push(piece);
+
+    /* ---------- construction ---------- */
+    image(nom, parent, attrs = {}) {
+      const i = this._M.img[nom];
+      return el("image", { href: new URL(`${nom}.webp`, BASE).href, x: i.x, y: i.y, width: i.w, height: i.h, ...attrs }, parent);
+    }
+    dep(x, y, z) {
+      const { r, u, S } = this._M;
+      return [(x * r[0] + y * r[1] + z * r[2]) * S, -(x * u[0] + y * u[1] + z * u[2]) * S];
+    }
+    construire(saison) {
+      const root = this.shadowRoot, scene = root.querySelector("#scene"), M = this._M, anime = !this._eveil;
+      scene.textContent = "";
+      root.querySelector("#defs").textContent = "";
+      root.querySelector("dialog").close();
+      this._saison = saison;
+      this._tuiles = [];
+      const liste = [...this._pieces], n = liste.length, cols = n <= 1 ? 1 : n <= 4 ? 2 : 3, etages = Math.ceil(n / cols), hiver = saison === "hiver", suf = hiver ? "" : "s";
+      while (liste.length < cols * etages) liste.push(null);
+      let box = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
+      const occupe = (k, dx, dy) => { const i = M.img[k]; box = { x0: Math.min(box.x0, i.x + dx), x1: Math.max(box.x1, i.x + i.w + dx), y0: Math.min(box.y0, i.y + dy), y1: Math.max(box.y1, i.y + i.h + dy) }; };
+      this.image(`sol${cols}_${saison}`, scene); occupe(`sol${cols}_${saison}`, 0, 0);
+      for (let f = 0; f < etages; f++) for (let c = cols - 1; c >= 0; c--) {
+        const rang = f * cols + c, piece = liste[rang], type = piece?.type ?? "grenier", [dx, dy] = this.dep((c - (cols - 1) / 2) * 3.6, 0, f * 2.68);
+        const g = el("g", { id: `p${rang}` }, el("g", { transform: `translate(${dx} ${dy})` }, scene));
+        if (anime) {
+          g.setAttribute("class", "tombe");
+          g.style.animationDelay = `${0.2 + rang * 0.18}s`;
+          g.onanimationend = (ev) => { if (ev.target === g) { g.removeAttribute("class"); g.removeAttribute("style"); } };
+        }
+        this.image(type, g);
+        const t = { piece, type, g, rang, dx, dy, vu: { c: [...GRIS], n: 1, h: 0, f: 0, v: 0 } };
+        t.off = this.image(`${type}_off`, g, { class: "fondu" });
+        this.decorer(t);
+        occupe(type, dx, dy);
+        this._tuiles.push(t);
       }
-      let allumees = 0, presentes = 0;
-      murs.replaceChildren(...[...etages.values()].map((liste) => {
-        const rang = el("div", "etage");
-        rang.append(...liste.map((piece) => {
-          const r = this.resumer(piece), b = el("button", `piece${r.lumieres ? " eclairee" : ""}${r.danger ? " danger" : ""}`);
-          allumees += r.lumieres;
-          presentes += r.presence ? 1 : 0;
-          const haut = el("span");
-          haut.append(el("span", "nom", piece.nom));
-          haut.style.cssText = "display:block;min-width:0";
-          if (Number.isFinite(r.temperature)) { const t = el("span", "temp", `${r.temperature.toLocaleString(LIEU, { maximumFractionDigits: 1 })} °`); t.style.display = "block"; haut.append(t); }
-          const signes = el("span", "signes");
-          if (r.danger) signes.append(icone("mdi:alert", "alerte"));
-          if (r.ouverts) signes.append(icone("mdi:window-open-variant", "alerte"));
-          if (r.lumieres) signes.append(icone("mdi:lightbulb-on", "allume"));
-          if (r.chauffe) signes.append(icone("mdi:radiator", "chaud"));
-          if (r.presence) signes.append(personne());
-          b.append(haut, signes);
-          b.dataset.zone = piece.zone;
-          b.setAttribute("aria-expanded", this._ouverte === piece.zone);
-          b.setAttribute("aria-label", [piece.nom, r.danger && tr("alerte"), r.ouverts && tr("ouverture ouverte"), r.lumieres && tr("lumière allumée"), r.chauffe && tr("en chauffe"), r.presence && tr("quelqu’un")].filter(Boolean).join(", "));
-          b.onclick = () => { this._ouverte = this._ouverte === piece.zone ? null : piece.zone; this.dessiner(); };
-          return b;
-        }));
-        return rang;
-      }));
-      if (focus) murs.querySelector(`[data-zone="${focus}"]`)?.focus();
-      root.querySelector(".e").textContent = [presentes && `${presentes} ${tr("pièce(s) occupée(s)")}`, `${allumees} ${tr("lumière(s) allumée(s)")}`].filter(Boolean).join(" · ");
-      this.detailler();
+      /* toit, Velux, cheminée */
+      const nom = `toit${cols}${suf}`, [tx, ty] = this.dep(0, 0, (etages - 1) * 2.68 + 2.5);
+      const tg = el("g", {}, el("g", { transform: `translate(${tx} ${ty})` }, scene));
+      if (anime) { tg.setAttribute("class", "tombe"); tg.style.animationDelay = `${0.4 + cols * etages * 0.18}s`; }
+      this.image(nom, tg);
+      const toit = el("g", { transform: `translate(${M.img[nom].x} ${M.img[nom].y})` }, tg);
+      this._velus = this._velux.map((id, k) => ({ id, k, vu: 0, images: Array.from({ length: 7 }, (_, i) => this.image(`v${cols}${"gd"[k]}${i + 1}${suf}`, toit, { opacity: 0 })) }));
+      if (hiver || saison === "automne") {
+        const [fx, fy] = M.img[nom].fumee, fum = el("g", { fill: "#e8ecf4" }, toit);
+        for (let i = 0; i < 5; i++) el("circle", { class: "fumee", cx: fx, cy: fy, r: 13, style: `animation-delay:-${i}s;opacity:0` }, fum);
+      }
+      occupe(nom, tx, ty);
+      this._boite = { ...box, tx, ty, nom };
+      const w = box.x1 - box.x0, h = box.y1 - box.y0;
+      root.querySelector("#vue").setAttribute("viewBox", `${box.x0} ${box.y0} ${w} ${h}`);
+      root.querySelector("#cadre").style.setProperty("--forme", `${w}/${h}`);
+      root.querySelector("#cadre").style.background = SAISONS[saison];
+      this.tomber(saison);
+      /* à l'ouverture : la maison se pose, puis les capteurs prennent la main */
+      clearTimeout(this._reveil);
+      this._eveil = !anime;
+      if (anime) this._reveil = setTimeout(() => { this._eveil = true; this.appliquer(); }, 1100 + this._tuiles.length * 180);
     }
-    /* les appareils de la pièce touchée : allumer / éteindre, ou ouvrir la fenêtre de l'appareil */
-    detailler() {
-      const zone = this.shadowRoot.querySelector(".detail"), piece = this._pieces.find((p) => p.zone === this._ouverte);
-      zone.replaceChildren(...(piece?.liste ?? []).filter((x) => x.type !== "presence").map(({ id, type }) => {
-        const s = this._hass.states[id], bascule = type === "lumiere" || type === "prise", b = el("button");
-        const icones = { lumiere: "mdi:lightbulb", prise: "mdi:power-socket-fr", chauffage: "mdi:radiator", volet: "mdi:window-shutter", ouvrant: "mdi:window-open-variant", danger: "mdi:smoke-detector", temperature: "mdi:thermometer" };
-        const nom = String(s.attributes.friendly_name ?? id).replace(new RegExp(`\\s*${piece.nom.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"), "") || piece.nom;
-        b.append(icone(icones[type]), el("span", "", type === "temperature" ? `${nom} · ${s.state} °` : nom));
-        if (bascule) b.setAttribute("aria-pressed", s.state === "on");
-        b.onclick = () => {
-          if (!bascule) return this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: id } }));
-          b.classList.add("attente");
-          this._hass.callService("homeassistant", "toggle", { entity_id: id })?.catch?.(() => b.classList.remove("attente"));
-        };
-        return b;
-      }));
+    tomber(saison) {
+      const g = this.shadowRoot.querySelector("#grains"), R = Math.random;
+      g.textContent = "";
+      const n = { hiver: 50, printemps: 25, ete: 14, automne: 22 }[saison];
+      for (let i = 0; i < n; i++) {
+        const p = html("i"), d = 8 + R() * 10, t = 2 + R() * 4, rond = saison === "hiver" || saison === "ete";
+        if (saison === "ete") p.className = "luciole";
+        p.style.cssText = `left:${R() * 100}%;width:${rond ? t : t * 2.4}px;height:${rond ? t : t * 1.5}px;opacity:${0.5 + R() * 0.5};animation-duration:${saison === "ete" ? 2 + R() * 3 : d}s;animation-delay:-${R() * d}s;border-radius:${rond ? "50%" : "60% 10%"};background:${{ hiver: "#fff", printemps: ["#ffc2da", "#fff"][i % 2], ete: "#ffe66b", automne: ["#d9822b", "#b5432f", "#e0b23c"][i % 3] }[saison]}`;
+        if (saison === "ete") { p.style.top = `${30 + R() * 65}%`; p.style.boxShadow = "0 0 8px 2px #ffe66b"; }
+        g.append(p);
+      }
     }
-    getCardSize() { return 6; }
+    /* le décor animé, identique pour deux pièces du même type */
+    decorer(t) {
+      const M = this._M, base = M.img[t.type], p = base.pts || {}, piece = t.piece, i = t.rang, defs = this.shadowRoot.querySelector("#defs");
+      const g = el("g", { transform: `translate(${base.x} ${base.y})` }, t.g);
+      const filtre = el("filter", { id: `f${i}`, "color-interpolation-filters": "sRGB" }, defs);
+      t.flood = el("feFlood", { "flood-color": "#000" }, filtre);
+      el("feComposite", { operator: "in", in2: "SourceAlpha" }, filtre);
+      t.voile = el("image", { href: new URL(`${t.type}.webp`, BASE).href, width: base.w, height: base.h, filter: `url(#f${i})`, style: "mix-blend-mode:soft-light;pointer-events:none", opacity: 0 }, g);
+      if (p.rad && piece?.chauffages.length) {
+        const xs = p.rad.flat().map((q) => q[0]), ys = p.rad.flat().map((q) => q[1]), b = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+        const lg = el("linearGradient", { id: `r${i}`, gradientUnits: "userSpaceOnUse", x1: 0, y1: b.y1, x2: 0, y2: b.y0 }, defs), s = [0, 1, 2, 3].map(() => el("stop", {}, lg));
+        const m = el("g", { style: "mix-blend-mode:multiply" }, g);
+        p.rad.forEach((q) => el("polygon", { points: pts(q), fill: `url(#r${i})` }, m));
+        const rg = el("radialGradient", { id: `h${i}` }, defs), h = [el("stop", { offset: 0 }, rg), el("stop", { offset: 1, "stop-opacity": 0 }, rg)];
+        const halo = el("ellipse", { cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, rx: b.x1 - b.x0, ry: b.y1 - b.y0, fill: `url(#h${i})`, style: "mix-blend-mode:screen", opacity: 0 }, g);
+        const on = el("g", { fill: "none", stroke: "#ffb27a", "stroke-width": 3, "stroke-linecap": "round", opacity: 0 }, g);
+        for (let k = 0; k < 3; k++) { const x = b.x0 + ((k + 0.5) * (b.x1 - b.x0)) / 3; el("path", { class: "onde", d: `M${x} ${b.y0}q-7-7 0-14t0-14`, style: `animation-delay:-${k * 0.7}s` }, on); }
+        t.rad = { s, h, halo, on };
+      }
+      if (p.fen) t.fen = { p: p.fen, g: el("g", {}, g) };
+      if (p.tele) {
+        const [tl, tr_, , bl] = p.tele, m = `matrix(${(tr_[0] - tl[0]) / 100} ${(tr_[1] - tl[1]) / 100} ${(bl[0] - tl[0]) / 60} ${(bl[1] - tl[1]) / 60} ${tl[0]} ${tl[1]})`;
+        t.tv = el("g", { transform: m, class: "fondu", style: "opacity:0" }, g);
+        const c = el("clipPath", { id: `tv${i}` }, defs);
+        el("rect", { width: 100, height: 60 }, c);
+        const d = el("g", { "clip-path": `url(#tv${i})` }, t.tv);
+        el("rect", { width: 100, height: 60, fill: "#3f86c8" }, d);
+        el("circle", { cx: 80, cy: 14, r: 7, fill: "#ffd56b" }, d);
+        const f = el("g", { class: "defile" }, d);
+        for (let k = 0; k < 5; k++) el("path", { d: `M${k * 40} 60l20-30l24 30z`, fill: k % 2 ? "#2f6b55" : "#43936f" }, f);
+      }
+      if (p.tambour) {
+        const q = p.tambour, cx = q.reduce((a, v) => a + v[0], 0) / 4, cy = q.reduce((a, v) => a + v[1], 0) / 4, R = (q[1][0] - q[0][0]) / 2;
+        t.lave = el("g", { display: "none" }, g);
+        el("circle", { cx, cy, r: R, fill: "#16222f", "fill-opacity": 0.55 }, t.lave);
+        const li = el("g", { class: "linge" }, t.lave);
+        el("circle", { cx, cy, r: R, fill: "none" }, li);
+        [["#e0607e", 0], ["#6bb6ff", 2.1], ["#ffd56b", 4.2]].forEach(([c, a]) => el("ellipse", { cx: cx + R * 0.45 * Math.cos(a), cy: cy + R * 0.45 * Math.sin(a), rx: R * 0.45, ry: R * 0.3, fill: c }, li));
+        el("circle", { cx, cy, r: R, fill: "none", stroke: "#cfd4da", "stroke-width": 2.5 }, t.lave);
+      }
+      if (p.vapeur) {
+        const [x, y] = p.vapeur, v = el("g", { fill: "none", stroke: "#fff", "stroke-width": 3, "stroke-linecap": "round", opacity: 0.55 }, g);
+        for (let k = 0; k < 3; k++) el("path", { class: "vapeur", d: `M${x - 16 + k * 16} ${y}q-8-9 0-18t0-18`, style: `animation-delay:-${k * 0.8}s` }, v);
+      }
+      if (p.canard) {
+        const [x, y] = p.canard, m = M.img.canard;
+        for (let k = 0; k < 2; k++) el("ellipse", { class: "rond", cx: x + 16, cy: y + 12, rx: 30, ry: 8, fill: "none", stroke: "#e8f6ff", "stroke-width": 2, style: `animation-delay:-${k * 1.3}s` }, g);
+        const a = el("g", { class: "flotte" }, g), b = el("g", { class: "tangue" }, a);
+        el("image", { href: new URL("canard.webp", BASE).href, x: x - m.w / 2, y: y - m.h * 0.66, width: m.w, height: m.h }, b);
+        el("ellipse", { cx: x + 4, cy: y + 13, rx: 34, ry: 7, fill: "#cfe9f7", opacity: 0.75 }, a);
+      }
+      if (p.leds) {
+        p.leds.forEach(([x, y], k) => el("circle", { class: "led", cx: x, cy: y, r: 3.2, fill: k < 4 ? "#5dffa8" : "#ffb04a", style: `animation-delay:-${k * 0.37}s;animation-duration:${0.7 + k * 0.23}s` }, g));
+        const [x, y] = p.compteur;
+        t.lcd = el("text", { x, y: y + 3, "text-anchor": "middle", "font-size": 9, "font-weight": 700, fill: "#0d2b1c", "font-family": "monospace" }, g);
+      }
+      /* le mur de gauche, transparent, devant tout ce qui bouge */
+      const mur = el("g", { opacity: 0.4, style: "pointer-events:none" }, t.g);
+      this.image(`${t.type}_mur`, mur);
+      t.murOff = this.image(`${t.type}_mur_off`, mur, { class: "fondu" });
+      if (piece) {
+        const a = el("polygon", { class: "cible", tabindex: 0, role: "button", "aria-label": piece.nom, points: pts([this.dep(-1.75, 0, 0.05), this.dep(1.75, 0, 0.05), this.dep(1.75, 0, 2.6), this.dep(-1.75, 0, 2.6)]) }, t.g);
+        a.onclick = () => this.ouvrir(t);
+        a.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); this.ouvrir(t); } };
+      }
+    }
+
+    /* ---------- les capteurs ---------- */
+    appliquer() {
+      const hass = this._hass, nuit = hass.states["sun.sun"]?.state === "below_horizon";
+      for (const t of this._tuiles) {
+        const s = t.piece ? lireEtat(hass, t.piece) : null, eveil = this._eveil;
+        t.etat = s;
+        /* sans lumière connectée, la pièce suit le jour et la nuit */
+        const ombre = !eveil ? 1 : !s ? (nuit ? 0.7 : 0.15) : s.aLumiere ? (s.lumiere ? 0.75 * (1 - s.intensite) : nuit ? 1 : 0.7) : nuit ? 0.6 : 0.1;
+        t.off.setAttribute("opacity", ombre);
+        t.murOff.setAttribute("opacity", ombre);
+        t.voile.setAttribute("opacity", eveil && s?.couleur ? 0.5 * s.intensite : 0);
+        if (s?.couleur) t.flood.setAttribute("flood-color", s.couleur);
+        if (t.tv) t.tv.style.opacity = eveil && s?.tele ? 1 : 0;
+        t.lave?.setAttribute("display", eveil && s?.lavage ? "inline" : "none");
+        if (t.lcd) { const w = this.puissance(); t.lcd.textContent = eveil && w !== undefined ? `${w} W` : ""; }
+      }
+      this.bulles();
+      this.animer();
+      if (this._vue) this.panneau();
+    }
+    /* radiateurs, Velux, fenêtres et volets glissent vers la valeur du capteur, puis la boucle s'arrête */
+    animer() {
+      if (this._image || !this._eveil) return;
+      let avant = performance.now();
+      const pas = (maintenant) => {
+        const dt = Math.max(16, Math.min(64, maintenant - avant)), k = 1 - Math.exp(-dt / 380);
+        avant = maintenant;
+        let reste = false;
+        const vers = (o, c, but, seuil) => { const d = but - o[c]; if (Math.abs(d) > seuil) { o[c] += d * k; reste = true; return true; } if (d) { o[c] = but; return true; } return false; };
+        for (const t of this._tuiles) {
+          const s = t.etat;
+          if (!s) continue;
+          if (t.rad) {
+            const c = s.chauffage, chaud = c?.marche && c.consigne !== undefined, cible = chaud ? teinte(c.consigne) : GRIS;
+            let bouge = cible.map((v, i) => vers(t.vu.c, i, v, 1)).some(Boolean);
+            bouge = vers(t.vu, "n", chaud ? (c.consigne <= 8 ? 0.85 : Math.min(1, 0.2 + ((c.consigne - 7) / 21) * 0.85)) : 1, 0.005) || bouge;
+            bouge = vers(t.vu, "h", chaud ? Math.max(0, Math.min(1, (c.consigne - 16) / 6)) : 0, 0.01) || bouge;
+            if (bouge || !t.rad.peint) this.chauffer(t, chaud);
+          }
+          if (t.fen) {
+            let bouge = vers(t.vu, "f", s.fenetre ? 1 : 0, 0.004);
+            bouge = vers(t.vu, "v", s.volet, 0.004) || bouge;
+            if (bouge) this.ouvrant(t);
+          }
+        }
+        for (const v of this._velus) {
+          if (!vers(v, "vu", ouvertVelux(this._hass.states[v.id]), 0.3)) continue;
+          const f = (v.vu / 100) * 7, bas = Math.floor(f);
+          v.images.forEach((img, i) => img.setAttribute("opacity", i + 1 === bas ? 1 : i + 1 === bas + 1 ? (f - bas).toFixed(3) : 0));
+        }
+        this._image = reste ? requestAnimationFrame(pas) : 0;
+      };
+      this._image = requestAnimationFrame(pas);
+    }
+    chauffer(t, chaud) {
+      const c = `rgb(${t.vu.c.map(Math.round)})`, n = Math.max(0, Math.min(1, t.vu.n)), r = t.rad;
+      [[0, c], [Math.max(0, n - 0.14), c], [Math.min(1, n + 0.14), "#fff"], [1, "#fff"]].forEach(([o, col], i) => { r.s[i].setAttribute("offset", o); r.s[i].setAttribute("stop-color", col); });
+      r.h.forEach((s) => s.setAttribute("stop-color", c));
+      r.halo.setAttribute("opacity", (chaud ? 0.18 + 0.28 * t.vu.h : 0).toFixed(3));
+      r.on.setAttribute("opacity", t.vu.h.toFixed(2));
+      r.peint = true;
+    }
+    ouvrant(t) {
+      const g = t.fen.g, vf = t.vu.f, vv = t.vu.v, saison = this._saison;
+      g.textContent = "";
+      if (vf < 0.01 && vv < 0.01) return;
+      const [tl, tr_, br, bl] = t.fen.p, mel = (u, v, k) => [u[0] + (v[0] - u[0]) * k, u[1] + (v[1] - u[1]) * k];
+      if (vf > 0.01) {
+        el("polygon", { points: pts(t.fen.p), fill: saison === "hiver" ? "#8ea6d8" : "#9fd0f5" }, g);
+        el("polygon", { points: pts([bl, br, [br[0], br[1] - 22], [bl[0], bl[1] - 14]]), fill: { hiver: "#eef4fb", printemps: "#8fc36a", ete: "#7fae4c", automne: "#c98a45" }[saison] }, g);
+      }
+      if (vv > 0.01) {
+        el("polygon", { points: pts([tl, tr_, mel(tr_, br, vv), mel(tl, bl, vv)]), fill: "#b9bec6", stroke: "#8b929c", "stroke-width": 2 }, g);
+        for (let y = 0.08; y < vv; y += 0.09) { const u = mel(tl, bl, y), v = mel(tr_, br, y); el("line", { x1: u[0], y1: u[1], x2: v[0], y2: v[1], stroke: "#868d97", "stroke-width": 1.6 }, g); }
+      }
+      if (vf < 0.01) return;
+      const a = vf * 1.15, larg = Math.hypot(tr_[0] - tl[0], tr_[1] - tl[1]) / this._M.S, d = this.dep(larg * Math.cos(a), -larg * Math.sin(a), 0), h = [tl[0] + d[0], tl[1] + d[1]], b = [bl[0] + d[0], bl[1] + d[1]];
+      el("polygon", { points: pts([tl, h, b, bl]), fill: "#cfe6ff", "fill-opacity": 0.35, stroke: "#f6f4ef", "stroke-width": 7, "stroke-linejoin": "round" }, g);
+      const m1 = mel(tl, h, 0.5), m2 = mel(bl, b, 0.5);
+      el("line", { x1: m1[0], y1: m1[1], x2: m2[0], y2: m2[1], stroke: "#f6f4ef", "stroke-width": 4 }, g);
+      const cx = (tl[0] + tr_[0]) / 2, cy = (tl[1] + bl[1]) / 2, v = el("g", { fill: "none", stroke: saison === "hiver" ? "#cfe4ff" : "#fff", "stroke-width": 2.5, "stroke-linecap": "round", opacity: vf * 0.8 }, g);
+      for (let k = -1; k <= 1; k++) el("path", { class: "vent", d: `M${cx - 10} ${cy + k * 30}q30 -14 55 6t60 14`, style: `animation-delay:-${(k + 1) * 0.35}s` }, v);
+    }
+    bulles() {
+      const zone = this.shadowRoot.querySelector("#bulles"), box = this._boite, M = this._M;
+      zone.textContent = "";
+      zone.style.opacity = this._eveil ? 1 : 0;
+      /* les étiquettes gardent une taille lisible, du téléphone au grand écran */
+      const large = this.shadowRoot.querySelector("#vue").clientWidth || 1000;
+      const k = Math.max(1, Math.min(3.4, ((box.x1 - box.x0) / large) * (large < 600 ? 0.7 : 0.9)));
+      const bulle = (x, y, l1, al) => {
+        const g = el("g", { class: "bulle", transform: `translate(${x} ${y}) scale(${k})` }, zone), w = Math.max(l1.length, (al || "").length * 0.87) * 8.6 + 22;
+        el("rect", { x: -w / 2, y: -14, width: w, height: al ? 43 : 27, rx: 13 }, g);
+        el("text", { x: 0, y: 5 }, g).textContent = l1;
+        if (al) el("text", { x: 0, y: 23, class: "al" }, g).textContent = al;
+      };
+      const dehors = this.dehors(), velux = this._velux.some((id) => ouvertVelux(this._hass.states[id])), fenetre = this._tuiles.some((t) => t.etat?.fenetre);
+      if (dehors !== undefined) bulle(box.x0 + 110 * k, box.y0 + 34 * k, `${tr("Dehors")} ${ecrit(dehors, 0)}°`, velux ? tr("Velux ouvert") : fenetre ? tr("Fenêtre ouverte") : "");
+      for (const t of this._tuiles) {
+        const s = t.etat;
+        if (!s) continue;
+        const i = M.img[t.type], w = this.puissance();
+        const al = s.fenetre ? tr("Fenêtre ouverte") : s.lavage ? tr("Lavage en cours") : s.chauffage?.marche && s.chauffage.consigne !== undefined ? `${tr("Consigne")} ${ecrit(s.chauffage.consigne)}°`
+          : t.type === "technique" && w !== undefined ? `${ecrit(w, 0)} W` : "";
+        bulle(i.x + t.dx + i.w * 0.52, i.y + t.dy + i.h * 0.21, s.temperature === undefined ? t.piece.nom : `${t.piece.nom} ${ecrit(s.temperature)}°`, al);
+      }
+    }
+
+    /* ---------- la pièce en grand ---------- */
+    ouvrir(t) {
+      if (!this._eveil) return;
+      const dialogue = this.shadowRoot.querySelector("dialog"), base = this._M.img[t.type];
+      this._vue = t;
+      dialogue.textContent = "";
+      const grand = el("svg", { id: "grand", viewBox: `${base.x} ${base.y} ${base.w} ${base.h}` }, dialogue);
+      el("use", { href: `#${t.g.id}` }, grand);
+      this._reglages = html("div");
+      dialogue.append(this._reglages);
+      this.panneau();
+      dialogue.showModal();
+    }
+    /* une commande : l'élément clignote jusqu'à ce que l'appareil réponde */
+    commander(element, domaine, service, donnees) {
+      element.classList.add("attente");
+      const fin = () => element.classList.remove("attente");
+      setTimeout(fin, 8000);
+      this._hass.callService(domaine, service, donnees)?.catch?.(fin);
+    }
+    curseur(parent, nom, couleur, valeur, texte, valider) {
+      const z = html("div", "lg joue");
+      z.setAttribute("role", "slider");
+      z.setAttribute("aria-label", nom);
+      z.tabIndex = 0;
+      z.style.setProperty("--primary-color", couleur);
+      z.innerHTML = `<div class="eau"><div class="corps"></div></div><b></b>`;
+      z.querySelector(".eau").append(vague(7), vague(9));
+      parent.append(z);
+      let v = valeur;
+      const peindre = () => { z.querySelector(".eau").style.width = `${6 + v * 94}%`; z.querySelector("b").textContent = texte(v); z.setAttribute("aria-valuetext", texte(v)); };
+      const suivre = (ev) => { const r = z.getBoundingClientRect(); v = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)); peindre(); };
+      z.onpointerdown = (ev) => { this._glisse = true; z.setPointerCapture(ev.pointerId); suivre(ev); };
+      z.onpointermove = (ev) => { if (z.hasPointerCapture(ev.pointerId)) suivre(ev); };
+      z.onpointerup = () => { this._glisse = false; valider(v, z); };
+      z.onpointercancel = () => { this._glisse = false; this.panneau(); };
+      z.onkeydown = (ev) => { const d = { ArrowRight: 0.05, ArrowUp: 0.05, ArrowLeft: -0.05, ArrowDown: -0.05 }[ev.key]; if (d) { ev.preventDefault(); v = Math.min(1, Math.max(0, v + d)); peindre(); valider(v, z); } };
+      peindre();
+    }
+    panneau() {
+      if (this._glisse || !this._vue) return;
+      const t = this._vue, p = t.piece, s = t.etat, R = this._reglages, hass = this._hass;
+      const nomDe = (id) => String(hass.states[id]?.attributes.friendly_name ?? id);
+      R.textContent = "";
+      const entete = html("div", "entete"), fermer = html("button", "", "✕");
+      fermer.setAttribute("aria-label", tr("Fermer"));
+      fermer.onclick = () => this.shadowRoot.querySelector("dialog").close();
+      entete.append(html("h2", "", s.temperature === undefined ? p.nom : `${p.nom} · ${ecrit(s.temperature)}°`), fermer);
+      R.append(entete);
+      const titre = (n) => R.append(html("h4", "", n));
+      const rang = () => { const d = html("div", "rang"); R.append(d); return d; };
+      const bouton = (d, texte, oui, fait, cls = "") => { const b = html("button", `${cls}${oui ? " oui" : ""}`, texte); b.onclick = () => fait(b); d.append(b); return b; };
+      if (p.lumieres.length) {
+        titre(tr("Lumière"));
+        const d = rang();
+        for (const id of p.lumieres) bouton(d, nomDe(id), hass.states[id]?.state === "on", (b) => this.commander(b, "homeassistant", "toggle", { entity_id: id }));
+        const modes = (id) => hass.states[id]?.attributes.supported_color_modes ?? [];
+        const variables = p.lumieres.filter((id) => modes(id).some((m) => m !== "onoff"));
+        const couleurs = p.lumieres.filter((id) => modes(id).some((m) => ["hs", "rgb", "rgbw", "rgbww", "xy"].includes(m)));
+        if (variables.length) this.curseur(R, tr("Intensité"), "#d99a1c", s.lumiere ? s.intensite : 0, (v) => `${Math.round(v * 100)} %`, (v, z) => this.commander(z, "light", "turn_on", { entity_id: variables, brightness_pct: Math.max(1, Math.round(v * 100)) }));
+        if (couleurs.length) {
+          const c = rang();
+          c.style.marginTop = "8px";
+          for (const [rvb, nom] of [[[255, 217, 160], tr("Blanc chaud")], [[223, 239, 255], tr("Blanc froid")], [[255, 90, 90], tr("Rouge")], [[79, 155, 255], tr("Bleu")], [[110, 224, 138], tr("Vert")], [[199, 125, 255], tr("Violet")]]) {
+            const b = bouton(c, "", false, (b) => this.commander(b, "light", "turn_on", { entity_id: couleurs, rgb_color: rvb }), "pastille");
+            b.style.background = `rgb(${rvb})`;
+            b.title = nom;
+            b.setAttribute("aria-label", nom);
+          }
+        }
+      }
+      for (const id of p.chauffages) {
+        const e = hass.states[id], min = e.attributes.min_temp ?? 7, max = e.attributes.max_temp ?? 28, pas = e.attributes.target_temp_step ?? 0.5, consigne = nombre(e.attributes.temperature), eteint = e.state === "off";
+        titre(nomDe(id));
+        if (consigne !== undefined) this.curseur(R, tr("Température voulue"), eteint ? "#6d737b" : `rgb(${teinte(consigne).map((c) => Math.round(c * 0.8))})`, Math.min(1, Math.max(0, (consigne - min) / (max - min))),
+          (v) => `${ecrit(Math.round((min + v * (max - min)) / pas) * pas)} °`, (v, z) => this.commander(z, "climate", "set_temperature", { entity_id: id, temperature: Math.round((min + v * (max - min)) / pas) * pas }));
+        const modes = e.attributes.hvac_modes ?? [], allumer = ["heat", "auto", "heat_cool"].find((m) => modes.includes(m));
+        if (modes.includes("off") && allumer) bouton(rang(), eteint ? tr("Allumer") : tr("Éteindre"), false, (b) => this.commander(b, "climate", "set_hvac_mode", { entity_id: id, hvac_mode: eteint ? allumer : "off" }));
+      }
+      if (p.fenetres.length) { titre(tr("Fenêtre")); R.append(html("p", "", s.fenetre ? tr("Fenêtre ouverte") : tr("Fenêtre fermée"))); }
+      for (const id of p.volets) {
+        const e = hass.states[id], position = e.attributes.current_position;
+        titre(nomDe(id));
+        if (position != null && e.attributes.supported_features & 4) this.curseur(R, nomDe(id), "#0097b2", position / 100, (v) => `${tr("Ouvert")} ${Math.round(v * 100)} %`, (v, z) => this.commander(z, "cover", "set_cover_position", { entity_id: id, position: Math.round(v * 100) }));
+        const d = rang();
+        bouton(d, tr("Ouvrir"), false, (b) => this.commander(b, "cover", "open_cover", { entity_id: id }));
+        bouton(d, tr("Fermer"), false, (b) => this.commander(b, "cover", "close_cover", { entity_id: id }));
+      }
+      for (const id of p.teles) { titre(nomDe(id)); bouton(rang(), tr("Ouvrir la télé"), false, () => { this.shadowRoot.querySelector("dialog").close(); this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: id } })); }); }
+      if (p.lavage.length) { titre(tr("Lave-linge")); R.append(html("p", "", s.lavage ? tr("Lavage en cours") : tr("Arrêté"))); }
+      if (p.prises.length) {
+        titre(tr("Prises"));
+        const d = rang();
+        /* couper une prise peut couper la box ou le congélateur : il faut confirmer */
+        for (const id of p.prises) {
+          const marche = hass.states[id]?.state === "on";
+          bouton(d, nomDe(id), marche, (b) => {
+            if (marche && !b.classList.contains("sur")) { b.classList.add("sur"); b.textContent = tr("Toucher encore pour couper"); return; }
+            this.commander(b, "switch", marche ? "turn_off" : "turn_on", { entity_id: id });
+          });
+        }
+      }
+      if (p.type === "technique") {
+        const w = this.puissance(), e = hass.states[this._energie];
+        titre(tr("Électricité"));
+        if (w !== undefined) R.append(html("p", "", `${tr("En ce moment")} : ${ecrit(w, 0)} W`));
+        if (e && nombre(e.state) !== undefined) R.append(html("p", "", `${nomDe(this._energie)} : ${ecrit(nombre(e.state), 2)} ${e.attributes.unit_of_measurement ?? ""}`));
+      }
+      if (!R.querySelector("h4")) R.append(html("p", "", tr("Aucun appareil à régler dans cette pièce pour le moment.")));
+    }
+    getCardSize() { return 12; }
     getGridOptions() { return { columns: "full", rows: "auto" }; }
   }
-  if (!customElements.get("galets-maison")) customElements.define("galets-maison", GaletsMaison);
+  if (!customElements.get("galets-maison")) customElements.define("galets-maison", GaletsMaison3d);
 })();
