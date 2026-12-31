@@ -3,7 +3,7 @@
 ## 0.8.2
 
 ### Changed
-- 3D house: the garden, the terrace and up to three garages now stand apart from the house, each on its own plot (garages with their own roof). 16:9 layout on tablets and large screens, annexes below the house on phones.
+- 3D house: the garden, the terrace and up to three garages now stand apart from the house, each on its own plot (several garages join into one building under a single roof). 16:9 layout on tablets and large screens, annexes below the house on phones.
 - New `jardin` option and garden decor; `garage` now accepts a number.
 
 - House card: outdoor areas (terrace, garden, balcony…) get their own 3D decor. Every switch of a room can be controlled; outdoors, or in a room without a connected lamp, it lights the room. Switches that may drive a gate, a siren or an appliance ask for a second tap.

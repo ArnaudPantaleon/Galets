@@ -293,29 +293,41 @@ import { vague, LECTEUR } from "./galets.js";
     /* jardin, terrasse et garages : chacun sur sa parcelle, à côté de la maison */
     annexes(scene, cols, large, saison, suf, anime, occupe) {
       const toutes = this._pieces.filter((p) => aPart(p.type)), dehors = toutes.filter((p) => DEHORS.includes(p.type)).slice(0, 3), garages = toutes.filter((p) => p.type === "garage").slice(0, 3);
-      const places = [], bord = cols * 1.8 + 2.35, PAS = 4.1;
+      const places = [], bord = cols * 1.8 + 2.35, PAS = 4.1, n = garages.length;
+      /* plusieurs garages ne font qu'un bâtiment : places accolées, une parcelle et un toit à leur largeur */
+      const accoles = (milieu, z) => garages.forEach((p, k) => places.push([p, milieu + (k - (n - 1) / 2) * 3.6, z, k]));
       if (large) {
-        garages.forEach((p, k) => places.push([p, bord + k * PAS, 0, k]));
-        dehors.forEach((p, k) => places.push([p, -(bord + (dehors.length - 1 - k) * PAS), 0, k]));
-      } else [...dehors, ...garages].forEach((p, k, l) => {
-        const r = Math.floor(k / 2), ici = Math.min(2, l.length - r * 2);
-        places.push([p, (k % 2 - (ici - 1) / 2) * PAS, -4.3 - r * 4.4, garages.indexOf(p)]);
-      });
+        if (n) accoles(bord + (n - 1) * 1.8, 0);
+        dehors.forEach((p, k) => places.push([p, -(bord + (dehors.length - 1 - k) * PAS), 0, -1]));
+      } else {
+        dehors.forEach((p, k) => {
+          const r = Math.floor(k / 2), ici = Math.min(2, dehors.length - r * 2);
+          places.push([p, (k % 2 - (ici - 1) / 2) * PAS, -4.3 - r * 4.4, -1]);
+        });
+        if (n) accoles(0, -4.3 - Math.ceil(dehors.length / 2) * 4.4);
+      }
+      if (n > 1) {
+        const [, x, z] = places.find((v) => v[3] === 0), milieu = x + (n - 1) * 1.8, sol = `parcelle${n}_${saison}`, [dx, dy] = this.dep(milieu, 0, z);
+        this.image(sol, el("g", { transform: `translate(${dx} ${dy})` }, scene));
+        occupe(sol, dx, dy);
+      }
       /* de droite à gauche : les blocs de gauche passent devant */
       places.sort((a, b) => b[2] - a[2] || b[1] - a[1]).forEach(([p, x, z, k]) => {
         const rang = this._tuiles.length, [dx, dy] = this.dep(x, 0, z), sol = `parcelle_${p.type === "jardin" ? "arbre_" : ""}${saison}`;
-        const g = this.groupe(scene, rang, dx, dy, anime);
-        this.image(sol, g);
-        occupe(sol, dx, dy);
+        const g = this.groupe(scene, rang, dx, dy, anime), seul = p.type !== "garage" || n === 1;
+        if (seul) { this.image(sol, g); occupe(sol, dx, dy); }
         const img = p.type === "garage" && k % 2 ? "garage2" : p.type, t = this.tuile(p, p.type, img, g, rang, dx, dy);
-        t.cadrage = this._M.img[sol];
+        if (seul) t.cadrage = this._M.img[sol];
+        else t.bas = k % 2 === 1;
         occupe(img, dx, dy);
-        if (p.type !== "garage") return;
-        const nom = `toitg${suf}`, [tx, ty] = this.dep(x, 0, z + 2.5), tg = el("g", { style: "pointer-events:none" }, el("g", { transform: `translate(${tx} ${ty})` }, scene));
-        if (anime) { tg.setAttribute("class", "tombe"); tg.style.animationDelay = `${0.4 + rang * 0.18}s`; }
-        this.image(nom, tg);
-        occupe(nom, tx, ty);
       });
+      if (!n) return;
+      /* le toit, posé sur toutes les places à la fois */
+      const [, x, z] = places.find((v) => v[3] === 0), nom = `toitg${n > 1 ? n : ""}${suf}`, [tx, ty] = this.dep(x + (n - 1) * 1.8, 0, z + 2.5);
+      const tg = el("g", { style: "pointer-events:none" }, el("g", { transform: `translate(${tx} ${ty})` }, scene));
+      if (anime) { tg.setAttribute("class", "tombe"); tg.style.animationDelay = `${0.4 + this._tuiles.length * 0.18}s`; }
+      this.image(nom, tg);
+      occupe(nom, tx, ty);
     }
     tomber(saison) {
       const g = this.shadowRoot.querySelector("#grains"), R = Math.random;
@@ -534,7 +546,7 @@ import { vague, LECTEUR } from "./galets.js";
         const i = M.img[t.type], w = this.puissance();
         const al = t.type === "garage" && s.porte === null ? tr("Porte : capteur à venir") : t.type === "garage" && s.porte > 0 ? tr("Porte ouverte") : s.fenetre ? tr("Fenêtre ouverte") : s.lavage ? tr("Lavage en cours") : s.chauffage?.marche && s.chauffage.consigne !== undefined ? `${tr("Consigne")} ${ecrit(s.chauffage.consigne)}°`
           : s.pc ? tr("PC allumé") : t.type === "technique" && w !== undefined ? `${ecrit(w, 0)} W` : "";
-        bulle(i.x + t.dx + i.w * 0.52, i.y + t.dy + i.h * 0.21, s.temperature === undefined ? t.piece.nom : `${t.piece.nom} ${ecrit(s.temperature)}°`, al);
+        bulle(i.x + t.dx + i.w * 0.52, i.y + t.dy + i.h * 0.21 + (t.bas ? 46 * k : 0), s.temperature === undefined ? t.piece.nom : `${t.piece.nom} ${ecrit(s.temperature)}°`, al);
       }
     }
 
