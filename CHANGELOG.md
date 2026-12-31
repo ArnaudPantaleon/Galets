@@ -2,6 +2,9 @@
 
 ## 0.8.5
 
+### Added
+- 3D house: driveway decor (paved path, gate, letter box) for areas named "Allée" or "Driveway".
+
 ### Fixed
 - 3D house: motion from cameras that only report events (Ring) now shows the alert.
 

@@ -8,11 +8,11 @@ import { vague, LECTEUR } from "./galets.js";
   const charger = () => (meta ??= fetch(new URL("meta.json", BASE)).then((r) => r.json()).catch((e) => { meta = undefined; throw e; }));
 
   /* le décor d'une pièce se devine à son nom ; « types » dans la configuration a le dernier mot */
-  const DECORS = [["jardin", /jardin|garden|pelouse|potager|verger|lawn|\b(cour|yard)\b/], ["exterieur", /terrasse|balcon|exterieur|outdoor|patio|piscine|veranda|porche|allee/], ["enfant", /enfant|kid|bebe|nursery/], ["chambre", /chambre|bedroom|parent/], ["mezzanine", /mezzanine/], ["salon", /salon|sejour|living|lounge/], ["cuisine", /cuisine|kitchen/],
+  const DECORS = [["allee", /allee|driveway|parvis/], ["jardin", /jardin|garden|pelouse|potager|verger|lawn|\b(cour|yard)\b/], ["exterieur", /terrasse|balcon|exterieur|outdoor|patio|piscine|veranda|porche/], ["enfant", /enfant|kid|bebe|nursery/], ["chambre", /chambre|bedroom|parent/], ["mezzanine", /mezzanine/], ["salon", /salon|sejour|living|lounge/], ["cuisine", /cuisine|kitchen/],
     ["bain", /sdb|bain|douche|bath|toilet|wc/], ["garage", /garage|carport/], ["buanderie", /buanderie|laundry|cellier/], ["technique", /technique|cave|chaufferie|sous.?sol|maison|utility/],
     ["atelier", /atelier|bureau|office|travaux|workshop/]];
-  const RANG = ["jardin", "exterieur", "garage", "technique", "buanderie", "atelier", "cuisine", "grenier", "salon", "bain", "enfant", "chambre", "mezzanine"];
-  const DEHORS = ["jardin", "exterieur"], aPart = (type) => type === "garage" || DEHORS.includes(type);
+  const RANG = ["allee", "jardin", "exterieur", "garage", "technique", "buanderie", "atelier", "cuisine", "grenier", "salon", "bain", "enfant", "chambre", "mezzanine"];
+  const DEHORS = ["allee", "jardin", "exterieur"], aPart = (type) => type === "garage" || DEHORS.includes(type);
   const decor = (zone, nom) => { const t = `${zone} ${nom}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return DECORS.find(([, r]) => r.test(t))?.[0] ?? "grenier"; };
   /* ces interrupteurs commandent autre chose qu’une lampe : toujours confirmer */
   const SENSIBLE = /sirene|siren|alarm|portail|porte|garage|gate|door|serrure|lock|gache|congel|freezer|frigo|fridge|box|router|serveur|server|nas\b|pompe|pump|chaudiere|boiler|chauffe/;
