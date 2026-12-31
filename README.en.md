@@ -113,7 +113,7 @@ Home Assistant 2026.10 or later is required.
 
    [![Add the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=galets)
 
-The Galets dashboard is now in your sidebar. It follows the devices of your home by itself. To change it, an administrator taps the pencil, then the ⋮ menu and "Take control": it can then be edited like any other, but no longer adds new devices. To go back to automatic, replace the whole content of the raw configuration editor with `strategy: {type: "custom:galets"}`. The cards are also in "Add card" for your own dashboards. They follow the language of your profile: French, or English for every other language.
+The Galets dashboard is now in your sidebar. It is built from your devices the first time an administrator opens it, and the pencil edits it right away. Its automatic lists (temperatures, outlets, cameras, presence, updates…) keep following your home; a new kind of device (first alarm, first calendar) is added by hand. To rebuild it, replace the whole content of the raw configuration editor with `strategy: {type: "custom:galets", modifiable: true}`. The cards are also in "Add card" for your own dashboards. They follow the language of your profile: French, or English for every other language.
 
 ## All the cards
 

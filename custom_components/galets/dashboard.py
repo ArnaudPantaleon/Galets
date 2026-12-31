@@ -23,15 +23,15 @@ from .const import DASHBOARD_URL
 _LOGGER = logging.getLogger(__name__)
 
 # Built in the browser from the devices of the home.
-CONFIG: dict[str, Any] = {"strategy": {"type": "custom:galets"}}
+CONFIG: dict[str, Any] = {"strategy": {"type": "custom:galets", "modifiable": True}}
 STORAGE_ID = "galets_maison"
 
 
 class GaletsDashboard(LovelaceStorage):
     """An ordinary editable dashboard that starts with the automatic content.
 
-    Nothing is saved until an administrator takes control of it in the browser.
-    Deleting the saved content brings the automatic dashboard back.
+    The first time an administrator opens it, the browser saves what it built,
+    so the pencil edits it straight away. Deleting the saved content starts over.
     """
 
     def __init__(self, hass: HomeAssistant) -> None:

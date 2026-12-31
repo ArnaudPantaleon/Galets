@@ -54,7 +54,7 @@ async def test_all_in_one(hass, config_dir, hass_client, hass_client_no_auth, ha
     assert async_panel_exists(hass, URL)
     ws = await hass_ws_client(hass)
     await ws.send_json_auto_id({"type": "lovelace/config", "url_path": URL})
-    assert (await ws.receive_json())["result"] == {"strategy": {"type": "custom:galets"}}
+    assert (await ws.receive_json())["result"] == {"strategy": {"type": "custom:galets", "modifiable": True}}
     mine = {"views": [{"title": "Chez nous", "cards": []}]}
     await ws.send_json_auto_id({"type": "lovelace/config/save", "url_path": URL, "config": mine})
     assert (await ws.receive_json())["success"]  # editable from the start
@@ -69,7 +69,7 @@ async def test_all_in_one(hass, config_dir, hass_client, hass_client_no_auth, ha
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     await ws.send_json_auto_id({"type": "lovelace/config", "url_path": URL})
-    assert (await ws.receive_json())["result"] == {"strategy": {"type": "custom:galets"}}
+    assert (await ws.receive_json())["result"] == {"strategy": {"type": "custom:galets", "modifiable": True}}
 
     client = await hass_client_no_auth()
     url = next(u for u in hass.data[DATA_EXTRA_MODULE_URL].urls if "galets" in u)

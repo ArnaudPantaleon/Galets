@@ -113,7 +113,7 @@ Il faut Home Assistant 2026.10 ou plus récent.
 
    [![Add the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=galets)
 
-Le tableau de bord Galets est maintenant dans le menu. Il suit tout seul les appareils de la maison. Pour le changer, un administrateur touche le crayon, puis le menu ⋮ et « Prendre le contrôle » : il se modifie alors comme les autres, mais n’ajoute plus les nouveaux appareils. Pour revenir à l’automatique, remplacez tout le contenu de l’éditeur de configuration par `strategy: {type: "custom:galets"}`. Les cartes sont aussi dans « Ajouter une carte » pour vos propres tableaux de bord. Elles suivent la langue de votre profil : français, ou anglais pour toutes les autres langues.
+Le tableau de bord Galets est maintenant dans le menu. Il se construit à partir de vos appareils à la première ouverture par un administrateur, et le crayon le modifie tout de suite. Ses listes automatiques (températures, prises, caméras, présence, mises à jour…) continuent de suivre la maison ; un nouveau type d’appareil (première alarme, premier agenda) s’ajoute à la main. Pour le reconstruire, remplacez tout le contenu de l’éditeur de configuration par `strategy: {type: "custom:galets", modifiable: true}`. Les cartes sont aussi dans « Ajouter une carte » pour vos propres tableaux de bord. Elles suivent la langue de votre profil : français, ou anglais pour toutes les autres langues.
 
 ## Toutes les cartes
 
