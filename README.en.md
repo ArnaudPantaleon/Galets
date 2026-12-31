@@ -10,6 +10,8 @@
 
 *Galets* is French for pebbles: every card has the uneven curves of a stone polished by water.
 
+**Contents:** [Your home in 3D](#your-home-in-3d) · [Heating](#heating) · [Notifications](#notifications-for-each-person) · [Installation](#installation) · [All the cards](#all-the-cards) · [Privacy](#privacy-and-security)
+
 ## Why Galets
 
 - **One installation.** No separate cards to hunt down, no resources to declare, no YAML to write.
@@ -57,6 +59,26 @@ To change the background of a single page, choose the stones or the halos in **M
 
 ![Switches, energy, temperatures and humidity](docs/devices.png)
 
+## Your home in 3D
+
+![The home in 3D: rooms, garden, terrace and two garages](docs/house.jpg)
+
+The "House" card draws your home from the areas of Home Assistant, and it lives along with your devices: lamps, radiators, windows, shutters, TV, washing machine, computers. Touch a room to see it up close and control it.
+
+- **The house**, one room per area, on several floors, with a roof, roof windows and seasonal scenery.
+- **Set apart**, each on its own plot: the garden, the terrace and up to three garages. From two on, the garages form a single building with one door per bay.
+- **16:9** on tablets and large screens; on a phone, the outbuildings move below the house.
+
+To start: put your devices in areas (**Settings > Areas**), then add the "Galets · House" card to a view of type "Panel (single card)".
+
+The decor of each room is guessed from its name (living room, kitchen, bedroom, bathroom, office, garage, terrace, garden…). In the card editor you choose the terraces and gardens, the areas to hide, the number of garages that have no area in Home Assistant, the garage doors and the computers. Every switch of a room can be controlled; those that may drive a gate, a siren or an appliance ask for a second tap.
+
+## Heating
+
+![Six animated radiators: cast iron, panel, towel rail, glass, convector, pebbles](docs/heating.jpg)
+
+Six drawings to choose from, for one radiator or all of them. Slide your finger to set the temperature.
+
 ## Music and everyday life
 
 ![The Music, Timer, Electricity and Recycling center cards](docs/everyday.jpg)
@@ -83,8 +105,6 @@ Everyone chooses their own alerts, from their own account:
 | Empty home | Everyone has left and the alarm is off: one button arms it |
 | Batteries, tampering, cold rooms | Before it becomes a problem |
 | Calendar, bins, timers | At the right time, with words to ignore |
-| House | A 3D home, one room per area: lights, radiators, windows, shutters and washing machine come alive; touch a room to see it up close and control it |
-| Heating | Six animated radiators to choose from, set by sliding your finger |
 
 **Alerts are on for everyone as soon as Galets is installed.** Each person turns off the ones they do not want, or all of them at once. To receive them, the phone must have the Home Assistant app and be linked to the person in **Settings > People**.
 
@@ -115,13 +135,16 @@ Home Assistant 2026.10 or later is required.
 
 The Galets dashboard is now in your sidebar. It is built from your devices the first time an administrator opens it, and the pencil edits it right away. Its automatic lists (temperatures, outlets, cameras, presence, updates…) keep following your home; a new kind of device (first alarm, first calendar) is added by hand. To rebuild it, replace the whole content of the raw configuration editor with `strategy: {type: "custom:galets", modifiable: true}`. The cards are also in "Add card" for your own dashboards. They follow the language of your profile: French, or English for every other language.
 
+After an update, restart Home Assistant. A page left open then offers to reload.
+
 ## All the cards
 
 Each card is set up in the visual editor of Home Assistant, without YAML.
 
 | For | Cards |
 | --- | --- |
-| The home | Title, Tile, Presence, Next hours, Frame for a camera or another card |
+| The home | 3D house, Title, Tile, Presence, Next hours, Frame for a camera or another card |
+| Heating | Radiator, All radiators |
 | Security | Alarm, Sirens, Automatic cameras, Video timeline, Doorbell window |
 | Devices | Automatic sensor list, Needs attention, Battery, Updates |
 | Everyday life | Calendar, Shopping list, Timer, Recycling center, Electricity, Music |

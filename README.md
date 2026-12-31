@@ -10,6 +10,8 @@
 
 Chaque carte a les courbes irrégulières d'un galet poli par l'eau.
 
+**Au sommaire :** [La maison en 3D](#la-maison-en-3d) · [Le chauffage](#le-chauffage) · [Les notifications](#des-notifications-pour-chacun) · [Installation](#installation) · [Toutes les cartes](#toutes-les-cartes) · [Vie privée](#vie-privée-et-sécurité)
+
 ## Pourquoi Galets
 
 - **Une seule installation.** Pas de cartes à chercher une par une, pas de ressource à déclarer, pas de YAML à écrire.
@@ -57,6 +59,26 @@ Pour changer le fond d'une seule page, choisissez les pierres ou les halos dans 
 
 ![Interrupteurs, énergie, températures et humidité](docs/devices-fr.png)
 
+## La maison en 3D
+
+![La maison en 3D : les pièces, le jardin, la terrasse et deux garages](docs/house-fr.jpg)
+
+La carte « Maison » dessine votre logement d'après les pièces de Home Assistant, et il vit au rythme des appareils : lampes, radiateurs, fenêtres, volets, télé, lave-linge, ordinateurs. Touchez une pièce pour la voir en grand et la commander.
+
+- **La maison**, une pièce par pièce de Home Assistant, sur plusieurs niveaux, avec un toit, des Velux et des décors selon la saison.
+- **À part**, sur leur parcelle : le jardin, la terrasse et jusqu'à trois garages. À partir de deux, les garages ne font qu'un bâtiment, avec une porte par place.
+- **En 16/9** sur tablette et grand écran ; sur téléphone, les annexes passent sous la maison.
+
+Pour démarrer : rangez vos appareils dans des pièces (**Paramètres > Pièces**), puis ajoutez la carte « Galets · Maison » sur une vue de type « Panneau (carte unique) ».
+
+Le décor de chaque pièce se devine à son nom (salon, cuisine, chambre, salle de bain, bureau, garage, terrasse, jardin…). Dans l'éditeur de la carte, vous choisissez les terrasses et les jardins, les pièces à masquer, le nombre de garages sans pièce dans Home Assistant, les portes de garage et les ordinateurs. Les interrupteurs d'une pièce sont tous commandables ; ceux qui peuvent actionner un portail, une sirène ou un appareil ménager demandent un second appui.
+
+## Le chauffage
+
+![Six radiateurs animés : fonte, panneau, sèche-serviettes, verre, convecteur, galets](docs/heating-fr.jpg)
+
+Six dessins au choix, pour un radiateur ou tous à la fois. La température se règle en glissant le doigt.
+
 ## De la musique, et le quotidien
 
 ![Les cartes Musique, Minuteur, Électricité et Déchèterie](docs/everyday-fr.jpg)
@@ -83,8 +105,6 @@ Chacun choisit ses alertes, depuis son propre compte :
 | Maison vide | Tout le monde est parti sans armer l'alarme : un bouton l'arme |
 | Piles, sabotage, pièces froides | Avant que cela devienne un problème |
 | Agenda, poubelles, minuteurs | Au bon moment, avec des mots à ignorer |
-| Maison | La maison en 3D, une pièce par pièce de Home Assistant : lumières, radiateurs, fenêtres, volets et lave-linge y vivent ; toucher une pièce l’agrandit pour la commander |
-| Chauffage | Six radiateurs animés au choix, réglage en glissant le doigt |
 
 **Les alertes sont activées pour tout le monde dès l'installation.** Chacun coupe celles qu'il ne veut pas, ou toutes d'un coup. Pour les recevoir, le téléphone doit avoir l'application Home Assistant et être associé à la personne dans **Paramètres > Personnes**.
 
@@ -115,13 +135,16 @@ Il faut Home Assistant 2026.10 ou plus récent.
 
 Le tableau de bord Galets est maintenant dans le menu. Il se construit à partir de vos appareils à la première ouverture par un administrateur, et le crayon le modifie tout de suite. Ses listes automatiques (températures, prises, caméras, présence, mises à jour…) continuent de suivre la maison ; un nouveau type d’appareil (première alarme, premier agenda) s’ajoute à la main. Pour le reconstruire, remplacez tout le contenu de l’éditeur de configuration par `strategy: {type: "custom:galets", modifiable: true}`. Les cartes sont aussi dans « Ajouter une carte » pour vos propres tableaux de bord. Elles suivent la langue de votre profil : français, ou anglais pour toutes les autres langues.
 
+Après une mise à jour, redémarrez Home Assistant. Une page restée ouverte propose alors de se recharger.
+
 ## Toutes les cartes
 
 Chaque carte se règle avec l'éditeur visuel de Home Assistant, sans YAML.
 
 | Pour | Cartes |
 | --- | --- |
-| La maison | Titre, Tuile, Présence, Prochaines heures, Cadre pour une caméra ou une autre carte |
+| La maison | Maison en 3D, Titre, Tuile, Présence, Prochaines heures, Cadre pour une caméra ou une autre carte |
+| Le chauffage | Radiateur, Tous les radiateurs |
 | La sécurité | Alarme, Sirènes, Caméras automatiques, Chronologie des vidéos, Fenêtre de sonnette |
 | Les appareils | Liste automatique de capteurs, À surveiller, Batterie, Mises à jour |
 | Le quotidien | Agenda, Liste de courses, Minuteur, Déchèterie, Électricité, Musique |
