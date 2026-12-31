@@ -62,6 +62,7 @@ import { vague, LECTEUR } from "./galets.js";
     dialog::backdrop{background:#0b100ecc}
     @keyframes grandit{from{transform:scale(.3);opacity:0}}
     @media(max-width:720px){dialog[open]{grid-template-columns:1fr}}
+    .vue-cam{display:block;width:100%;border-radius:22px 12px;margin-bottom:6px;cursor:pointer;background:#0006}
     #grand{width:100%;max-height:74vh;align-self:center}
     .entete{display:flex;justify-content:space-between;align-items:center;gap:8px}h2{margin:4px 0;font-size:20px}h4{margin:12px 0 6px;font-size:13px;color:#a9bdb4}
     .rang{display:flex;gap:6px;flex-wrap:wrap}
@@ -79,12 +80,12 @@ import { vague, LECTEUR } from "./galets.js";
     for (const [zone, a] of Object.entries(hass.areas ?? {})) {
       if (exclure.includes(zone)) continue;
       zones.set(zone, { zone, nom: a.name, niveau: hass.floors?.[a.floor_id]?.level ?? 0, type: config.types?.[zone] ?? (config.exterieur?.includes(zone) ? "exterieur" : config.jardin?.includes(zone) ? "jardin" : decor(zone, a.name)),
-        lumieres: [], prises: [], interrupteurs: [], sensibles: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], temperature: null });
+        lumieres: [], prises: [], interrupteurs: [], sensibles: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], cameras: [], detecteurs: [], mouvements: [], temperature: null });
     }
     /* garages sans pièce dans Home Assistant (bâtiments à part) : option « garage », vrai ou un nombre */
     const voulus = Math.min(3, config.garage === true ? 1 : Number(config.garage) || 0);
     for (let k = [...zones.values()].filter((p) => p.type === "garage").length; k < voulus; k++)
-      zones.set(`galets_garage${k}`, { zone: `galets_garage${k}`, nom: k ? `Garage ${k + 1}` : "Garage", niveau: 0, type: "garage", lumieres: [], prises: [], interrupteurs: [], sensibles: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], temperature: null });
+      zones.set(`galets_garage${k}`, { zone: `galets_garage${k}`, nom: k ? `Garage ${k + 1}` : "Garage", niveau: 0, type: "garage", lumieres: [], prises: [], interrupteurs: [], sensibles: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], cameras: [], detecteurs: [], mouvements: [], temperature: null });
     for (const [id, e] of Object.entries(hass.entities ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
       const piece = zones.get(e.area_id ?? hass.devices?.[e.device_id]?.area_id), s = hass.states[id];
       if (!piece || !s || e.hidden || e.entity_category) continue;
@@ -98,13 +99,26 @@ import { vague, LECTEUR } from "./galets.js";
         if (REGLAGE.test(simple(nom))) continue;
         piece.interrupteurs.push(id);
         if (SENSIBLE.test(simple(nom))) piece.sensibles.push(id);
-      } else if (domaine === "climate") piece.chauffages.push(id);
+      } else if (domaine === "camera") {
+        /* une caméra par appareil, le direct plutôt que l'instantané ; une capture d'écran n'est pas une caméra */
+        if (/screenshot|capture.?d.?ecran/.test(simple(nom))) continue;
+        const deja = e.device_id ? piece.cameras.findIndex((c) => hass.entities[c].device_id === e.device_id) : -1;
+        if (deja < 0) piece.cameras.push(id);
+        else if (/snapshot|instantane/.test(piece.cameras[deja])) piece.cameras[deja] = id;
+      } else if (domaine === "binary_sensor" && (classe === "motion" || classe === "occupancy")) piece.detecteurs.push(id);
+      else if (domaine === "climate") piece.chauffages.push(id);
       else if (domaine === "cover" && classe !== "window" && classe !== "garage" && classe !== "gate") piece.volets.push(id);
       else if (domaine === "binary_sensor" && (classe === "window" || classe === "opening") && !/velux/.test(nom)) piece.fenetres.push(id);
       else if (domaine === "media_player" && classe === "tv") piece.teles.push(id);
       else if (domaine === "sensor" && classe === "temperature" && !piece.temperature && !/cpu|batter|puce|chip|cible|target/.test(nom)) piece.temperature = id;
     }
     const pieces = [...zones.values()];
+    /* « mouvement » : les détecteurs qui appartiennent à l'appareil d'une caméra */
+    const appareil = (id) => hass.entities[id]?.device_id;
+    for (const p of pieces) {
+      const cameras = new Set(p.cameras.map(appareil).filter(Boolean));
+      p.mouvements = Object.keys(hass.entities).filter((id) => id.startsWith("binary_sensor.") && ["motion", "occupancy"].includes(hass.states[id]?.attributes.device_class) && cameras.has(appareil(id)));
+    }
     /* dehors, ou sans lampe connectée, un interrupteur ordinaire est celui de la lumière */
     for (const p of pieces) p.eclairage = DEHORS.includes(p.type) || !p.lumieres.length ? [...p.lumieres, ...p.interrupteurs.filter((id) => !p.sensibles.includes(id))] : p.lumieres;
     const garages = pieces.filter((p) => p.type === "garage").sort((a, b) => a.nom.localeCompare(b.nom)), bureau = pieces.find((p) => p.type === "mezzanine") ?? pieces.find((p) => p.type === "atelier");
@@ -140,6 +154,8 @@ import { vague, LECTEUR } from "./galets.js";
       tele: p.teles.some((id) => !["off", "standby", "unavailable", "unknown", "idle"].includes(s(id)?.state)),
       lavage: p.lavage.some((id) => on(id) || nombre(s(id)?.state) > 10),
       porte: ouvertPorte(s(p.portes[0])),
+      camera: p.cameras.some((id) => !["unavailable", "unknown", undefined].includes(s(id)?.state)),
+      mouvement: p.mouvements.some(on),
       pc: p.pcs.some((id) => !["off", "unavailable", "unknown", "not_home", undefined].includes(s(id)?.state)),
     };
   };
@@ -421,7 +437,21 @@ import { vague, LECTEUR } from "./galets.js";
         const [x, y] = p.compteur;
         t.lcd = el("text", { x, y: y + 3, "text-anchor": "middle", "font-size": 9, "font-weight": 700, fill: "#0d2b1c", "font-family": "monospace" }, g);
       }
+      if (piece?.cameras.length) this.camera(t, g);
       this.murer(t);
+    }
+    /* la caméra de la pièce : au plafond, ou sur un mât dehors */
+    camera(t, g) {
+      const dehors = DEHORS.includes(t.type), base = this._M.img[t.img], [a, b] = this.dep(dehors ? 1.5 : 1.3, dehors ? 1.2 : 1.55, dehors ? 1.45 : 2.2), x = a - base.x, y = b - base.y;
+      const c = el("g", { style: "pointer-events:none" }, g);
+      if (dehors) el("line", { x1: x, y1: y, x2: x, y2: y + 1.45 * this._M.S * 0.97, stroke: "#3c4249", "stroke-width": 7, "stroke-linecap": "round" }, c);
+      const onde = el("circle", { class: "rond", cx: x - 6, cy: y + 8, r: 34, fill: "none", stroke: "#ff8a3d", "stroke-width": 5, display: "none" }, c);
+      el("rect", { x: x - 6, y: y - 22, width: 16, height: 10, rx: 3, fill: "#8b929c" }, c);
+      el("rect", { x: x - 26, y: y - 14, width: 46, height: 30, rx: 13, fill: "#eef0f3", stroke: "#6d737b", "stroke-width": 2.5, transform: `rotate(12 ${x} ${y})` }, c);
+      el("circle", { cx: x - 15, cy: y - 1, r: 11, fill: "#1d232b" }, c);
+      el("circle", { cx: x - 18, cy: y - 4, r: 3.5, fill: "#7fb4ff" }, c);
+      const led = el("circle", { class: "led", cx: x + 10, cy: y + 3, r: 3.5, fill: "#ff4a4a" }, c);
+      t.cam = { onde, led };
     }
     /* le mur de gauche, transparent, devant tout ce qui bouge, puis la zone à toucher */
     murer(t) {
@@ -455,6 +485,8 @@ import { vague, LECTEUR } from "./galets.js";
         if (s?.couleur) t.flood.setAttribute("flood-color", s.couleur);
         if (t.tv) t.tv.style.opacity = eveil && s?.tele ? 1 : 0;
         if (t.pc) t.pc.style.opacity = eveil && s?.pc ? 1 : 0;
+        t.cam?.onde.setAttribute("display", eveil && s?.mouvement ? "inline" : "none");
+        t.cam?.led.setAttribute("fill", s?.camera ? "#ff4a4a" : "#8b929c");
         t.lave?.setAttribute("display", eveil && s?.lavage ? "inline" : "none");
         if (t.lcd) { const w = this.puissance(); t.lcd.textContent = eveil && w !== undefined ? `${w} W` : ""; }
       }
@@ -560,7 +592,7 @@ import { vague, LECTEUR } from "./galets.js";
         const s = t.etat;
         if (!s) continue;
         const i = M.img[t.type], w = this.puissance();
-        const al = t.type === "garage" && s.porte > 0 ? tr("Porte ouverte") : s.fenetre ? tr("Fenêtre ouverte") : s.lavage ? tr("Lavage en cours") : s.chauffage?.marche && s.chauffage.consigne !== undefined ? `${tr("Consigne")} ${ecrit(s.chauffage.consigne)}°`
+        const al = s.mouvement ? tr("Mouvement détecté") : t.type === "garage" && s.porte > 0 ? tr("Porte ouverte") : s.fenetre ? tr("Fenêtre ouverte") : s.lavage ? tr("Lavage en cours") : s.chauffage?.marche && s.chauffage.consigne !== undefined ? `${tr("Consigne")} ${ecrit(s.chauffage.consigne)}°`
           : s.pc ? tr("PC allumé") : t.type === "technique" && w !== undefined ? `${ecrit(w, 0)} W` : "";
         bulle(i.x + t.dx + i.w * 0.52, i.y + t.dy + i.h * 0.21 + (t.bas ? 46 * k : 0), s.temperature === undefined ? t.piece.nom : `${t.piece.nom} ${ecrit(s.temperature)}°`, al);
       }
@@ -653,6 +685,23 @@ import { vague, LECTEUR } from "./galets.js";
         const d = rang();
         bouton(d, tr("Ouvrir"), false, (b) => this.commander(b, "cover", "open_cover", { entity_id: id }));
         bouton(d, tr("Fermer"), false, (b) => this.commander(b, "cover", "close_cover", { entity_id: id }));
+      }
+      if (p.cameras.length) {
+        titre(tr("Caméra"));
+        if (s.mouvement) R.append(html("p", "", tr("Mouvement détecté")));
+        for (const id of p.cameras) {
+          const e = hass.states[id], direct = () => { this.shadowRoot.querySelector("dialog").close(); this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: id } })); };
+          /* l'image n'apparaît qu'ici, jamais sur la maison vue en entier */
+          if (e.attributes.entity_picture && !["unavailable", "unknown"].includes(e.state)) {
+            const img = html("img", "vue-cam");
+            img.src = e.attributes.entity_picture;
+            img.alt = nomDe(id);
+            img.onclick = direct;
+            img.onerror = () => img.remove();
+            R.append(img);
+          }
+          bouton(rang(), `${nomDe(id)} · ${tr("Voir en direct")}`, false, direct);
+        }
       }
       for (const id of p.teles) { titre(nomDe(id)); bouton(rang(), tr("Ouvrir la télé"), false, () => { this.shadowRoot.querySelector("dialog").close(); this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: id } })); }); }
       if (p.lavage.length) { titre(tr("Lave-linge")); R.append(html("p", "", s.lavage ? tr("Lavage en cours") : tr("Arrêté"))); }

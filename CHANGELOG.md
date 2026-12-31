@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.4
+
+### Added
+- 3D house: cameras appear in their room, with a motion alert; the close-up shows the picture and opens the live view.
+
 ## 0.8.3
 
 ### Changed
