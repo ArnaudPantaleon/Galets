@@ -7,6 +7,7 @@ import "./agenda.js";
 import "./decheterie.js";
 import "./minuteur.js";
 import "./chauffage.js";
+import "./maison.js";
 import "./sonnette.js";
 import "./batterie.js";
 import "./electricite.js";

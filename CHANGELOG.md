@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+
+- New house card: the home cut in half, one room per area and per floor, with lights, temperature, openings, heating, alerts and presence; touch a room to control it.
+
 ## 0.7.0
 
 - New heating card for connected radiators (climate entities): six animated designs, target temperature by sliding on the liquid bar or on the drawing, modes and presets as icons on one line.

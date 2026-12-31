@@ -25,6 +25,7 @@ class StrategieGalets extends HTMLElement {
           courses && carte("liste", { entity: courses, title: hass.states[courses].attributes.friendly_name })],
         [carte("mises-a-jour")],
       ]),
+      ...(Object.keys(hass.areas ?? {}).length ? [vue(tr("Maison"), "maison", "mdi:home-floor-1", [[carte("maison")]])] : []),
       vue(tr("Sécurité"), "securite", "mdi:shield-home", [
         [alarme && carte("alarme", { entity: alarme }), carte("securite-auto", { groupes: ["ouvertures", "fumee", "sabotage"], marque: "*" })],
         [camera && carte("cameras-auto", { interrupteurs: false }), carte("securite-auto", { groupes: ["mouvements", "piles"], marque: "*" })],
