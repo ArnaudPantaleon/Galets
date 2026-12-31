@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.7
+
+### Changed
+- Dogs are now animated frame by frame (running, play bow, tail wag) and move at a steady pace.
+- Darker brown coat, and no more shadow under the dogs.
+- The bathroom duck no longer has a blue halo or ripples under it.
+
 ## 0.8.6
 
 ### Added

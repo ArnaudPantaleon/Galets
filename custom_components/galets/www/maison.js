@@ -23,7 +23,7 @@ import { vague, LECTEUR } from "./galets.js";
   const saisonDe = (mois) => mois < 2 || mois === 11 ? "hiver" : mois < 5 ? "printemps" : mois < 8 ? "ete" : "automne";
 
   /* les chiens de l'entrée : leurs deux coussins et leurs coins de jeu (mètres, dans la pièce) */
-  const COUSSINS = [[-1.02, -0.35, 0.12], [0.12, -0.82, 0.12]], JEU = [[-0.82, -0.95, 0], [0.32, -0.2, 0], [-0.3, -0.05, 0], [0.35, -1.05, 0]];
+  const COUSSINS = [[-1.02, -0.35, 0.12], [0.12, -0.82, 0.12]], JEU = [[[-1.05, -0.9, 0], [-0.9, -0.3, 0], [-0.8, -1.05, 0]], [[0.5, -0.35, 0], [0.35, -1.05, 0], [0.6, -0.8, 0]]];
   const TRANCHE = 45000, hasard = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
   /* la nuit ils dorment ; matin et soir ils jouent souvent ; en journée, surtout la sieste */
   const activite = (quand) => {
@@ -70,10 +70,8 @@ import { vague, LECTEUR } from "./galets.js";
     .barre{transform-box:fill-box;transform-origin:bottom;animation:barre 1.8s ease-in-out infinite alternate}@keyframes barre{to{transform:scaleY(2.4)}}
     .linge{animation:tourne .9s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes tourne{to{transform:rotate(360deg)}}
     .dort *{animation-play-state:paused!important}
-    .chien{pointer-events:none;transition:transform 1.5s linear}
+    .chien{pointer-events:none;transition:transform linear}
     .souffle{animation:souffle 3.4s ease-in-out infinite alternate}@keyframes souffle{to{transform:scale(1.025,1.06)}}
-    .trot{animation:trot .38s ease-in-out infinite alternate}@keyframes trot{to{transform:translateY(-11px)}}
-    .guette{animation:guette .55s ease-in-out infinite alternate}@keyframes guette{to{transform:translateY(-5px) rotate(-2deg)}}
     .zzz{animation:monte 3s linear infinite;fill:#fff;font:700 22px Montserrat,system-ui,sans-serif}
     dialog{width:min(980px,96vw);max-height:92vh;overflow:auto;box-sizing:border-box;padding:12px;color:#f2f6f4;background:linear-gradient(155deg,#24332d,#131a17);border:1px solid #ffffff33;border-radius:44px 22px 38px 26px;font-family:Montserrat,system-ui,sans-serif}
     dialog[open]{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(250px,1fr);gap:10px;animation:grandit .5s cubic-bezier(.2,.9,.3,1.1)}
@@ -214,6 +212,7 @@ import { vague, LECTEUR } from "./galets.js";
       clearTimeout(this._reveil);
       clearTimeout(this._oubli);
       clearTimeout(this._patte);
+      this.filmer(false);
       this._patte = 0;
       cancelAnimationFrame(this._image);
       this._image = 0;
@@ -433,10 +432,8 @@ import { vague, LECTEUR } from "./galets.js";
       }
       if (p.canard) {
         const [x, y] = p.canard, m = M.img.canard;
-        for (let k = 0; k < 2; k++) el("ellipse", { class: "rond", cx: x + 16, cy: y + 12, rx: 30, ry: 8, fill: "none", stroke: "#e8f6ff", "stroke-width": 2, style: `animation-delay:-${k * 1.3}s` }, g);
         const a = el("g", { class: "flotte" }, g), b = el("g", { class: "tangue" }, a);
         el("image", { href: new URL("canard.webp", BASE).href, x: x - m.w / 2, y: y - m.h * 0.66, width: m.w, height: m.h }, b);
-        el("ellipse", { cx: x + 4, cy: y + 13, rx: 34, ry: 7, fill: "#cfe9f7", opacity: 0.75 }, a);
       }
       if (p.ecrans) {
         t.pc = el("g", { class: "fondu", style: "opacity:0" }, g);
@@ -486,47 +483,73 @@ import { vague, LECTEUR } from "./galets.js";
       const couche = el("g", { style: "pointer-events:none" }, g);
       t.chiens = { couche, betes: Array.from({ length: Math.min(2, Number(this.config.chiens)) }, (_, k) => {
         const place = el("g", { class: "chien" }, couche), sens = el("g", {}, place), corps = el("g", { style: "transform-box:fill-box;transform-origin:50% 100%" }, sens);
-        const ombre = el("ellipse", { cx: 0, cy: 0, rx: 72, ry: 13, fill: "#000", opacity: 0.22 }, corps), image = el("image", {}, corps);
+        const vue = el("svg", {}, corps), image = el("image", {}, vue);
         const zzz = el("text", { class: "zzz", x: 40, y: -75, style: `animation-delay:-${k * 1.4}s` }, place);
         zzz.textContent = "z z";
-        return { k, place, sens, corps, ombre, image, zzz };
+        return { k, place, sens, corps, vue, image, zzz, n: 1, rang: k * 3 };
       }) };
     }
-    poser(t, b, [X, Y, Z], pose, gauche, anime) {
-      const nom = `chien${b.k + 1}_${pose}`, i = this._M.img[nom], base = this._M.img[t.img], [a, c] = this.dep(X, Y, Z);
-      for (const [k, v] of Object.entries({ href: new URL(`${nom}.webp`, BASE).href, x: i.x, y: i.y, width: i.w, height: i.h })) b.image.setAttribute(k, v);
-      b.place.style.transform = `translate(${a - base.x}px,${c - base.y}px)`;
+    /* une pose est une bande d'images côte à côte, que l'on fait défiler dans une fenêtre */
+    montrer(b, pose, gauche, anime) {
+      const nom = `chien${b.k + 1}_${pose}`, i = this._M.img[nom];
+      if (b.nom !== nom) {
+        b.nom = nom; b.n = i.n ?? 1; b.l = i.w;
+        for (const [k, v] of Object.entries({ x: i.x, y: i.y, width: i.w, height: i.h, viewBox: `0 0 ${i.w} ${i.h}` })) b.vue.setAttribute(k, v);
+        for (const [k, v] of Object.entries({ href: new URL(`${nom}.webp`, BASE).href, x: -(b.rang % b.n) * i.w, width: i.w * b.n, height: i.h })) b.image.setAttribute(k, v);
+      }
       b.sens.setAttribute("transform", gauche ? "scale(-1,1)" : "");
       b.corps.setAttribute("class", anime);
-      b.ombre.setAttribute("opacity", Z ? 0 : 0.22);
       b.zzz.setAttribute("display", pose === "dort" ? "inline" : "none");
-      b.y = Y;
+    }
+    /* va jusqu'à un point à vitesse constante ; renvoie la durée du trajet en ms */
+    placer(t, b, [X, Y, Z], vitesse) {
+      const base = this._M.img[t.img], [a, c] = this.dep(X, Y, Z), x = a - base.x, y = c - base.y, avant = b.px ?? [x, y];
+      const duree = vitesse ? Math.round(Math.hypot(x - avant[0], y - avant[1]) / vitesse * 1000) : 0;
+      b.place.style.transitionDuration = `${duree}ms`;
+      b.place.style.transform = `translate(${x}px,${y}px)`;
+      b.recul = x < avant[0]; b.px = [x, y]; b.y = Y;
+      return duree;
+    }
+    /* douze images par seconde, seulement quand quelque chose bouge */
+    filmer(oui) {
+      if (!oui || matchMedia("(prefers-reduced-motion: reduce)").matches) { clearInterval(this._film); this._film = 0; return; }
+      this._film ||= setInterval(() => {
+        if (!this.isConnected || !this._eveil || this.shadowRoot.querySelector("ha-card").classList.contains("dort")) return;
+        for (const t of this._tuiles) for (const b of t.chiens?.betes ?? []) if (b.n > 1) b.image.setAttribute("x", -(++b.rang % b.n) * b.l);
+      }, 85);
     }
     /* un pas de la vie des chiens, puis on repasse : souvent quand ils jouent, rarement quand ils dorment */
     vivre() {
       clearTimeout(this._patte);
       this._patte = 0;
       const tuiles = this._tuiles.filter((t) => t.chiens);
-      if (!tuiles.length || !this._eveil || !this.isConnected) return;
+      if (!tuiles.length || !this._eveil || !this.isConnected) return this.filmer(false);
       const maintenant = Date.now(), quoi = activite(maintenant), pas = (this._pas = (this._pas ?? 0) + 1);
       if (!this.shadowRoot.querySelector("ha-card").classList.contains("dort")) for (const t of tuiles) {
         const seul = t.chiens.betes.length === 1;
         for (const b of t.chiens.betes) {
-          if (quoi === "dort") this.poser(t, b, COUSSINS[b.k], "dort", b.k === 1, "souffle");
-          else if (quoi === "assis") this.poser(t, b, COUSSINS[b.k], "assis", b.k === 1, "souffle");
-          else {
-            /* un temps on court (chacun son coin), un temps on fait la révérence face à face */
-            const court = pas % 2 === 0, ou = JEU[seul ? (pas >> 1) % 4 : ((pas >> 1) + b.k) % 4], avant = b.cible ?? COUSSINS[b.k], vers = court ? ou : avant;
-            this.poser(t, b, vers, court ? (pas % 4 === 0 ? "court" : "debout") : "joue", court ? vers[0] < avant[0] : vers[0] > 0, court ? "trot" : "guette");
-            b.cible = vers;
+          clearTimeout(b.arrivee);
+          if (quoi !== "joue") {
+            this.placer(t, b, COUSSINS[b.k]);
+            this.montrer(b, quoi, b.k === 1, "souffle");
+            continue;
           }
-          if (quoi !== "joue") b.cible = COUSSINS[b.k];
+          /* il court jusqu'à son coin, puis fait la révérence face à son compère */
+          const duree = this.placer(t, b, JEU[(b.k + (pas >> 1)) % 2][pas % 3], 130);
+          const jouer = () => {
+            const autre = t.chiens.betes[1 - b.k];
+            this.montrer(b, "joue", autre?.px ? autre.px[0] < b.px[0] : b.k === 1, "");
+          };
+          if (!duree) { jouer(); continue; }
+          this.montrer(b, "court", b.recul, "");
+          b.arrivee = setTimeout(jouer, duree);
         }
         /* le plus au fond est dessiné en premier */
         const ordre = [...t.chiens.betes].sort((a, b) => b.y - a.y);
         if (ordre.some((b, i) => t.chiens.couche.children[i] !== b.place)) ordre.forEach((b) => t.chiens.couche.append(b.place));
       }
-      this._patte = setTimeout(() => this.vivre(), quoi === "joue" ? 1600 : TRANCHE - (maintenant % TRANCHE) + 100);
+      this.filmer(quoi !== "dort");
+      this._patte = setTimeout(() => this.vivre(), quoi === "joue" ? 4500 : TRANCHE - (maintenant % TRANCHE) + 100);
     }
     /* le mur de gauche, transparent, devant tout ce qui bouge, puis la zone à toucher */
     murer(t) {
