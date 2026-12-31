@@ -47,6 +47,15 @@ import { vague, LECTEUR } from "./galets.js";
     .modes .debut{margin-left:8px}
     .modes button[aria-pressed=true]{background:var(--primary-color);color:var(--text-primary-color,#fff)}
     .attente .cible,.attente .e{animation:attente 1.2s ease-in-out infinite}
+    :host([compact]) ha-card:not(.galets-vide){display:grid;grid-template-columns:76px minmax(0,1fr) 40px;column-gap:8px;align-items:center;padding:6px 0;background:none;border:0;box-shadow:none;border-radius:0;backdrop-filter:none;-webkit-backdrop-filter:none}
+    :host([compact]) .scene{grid-column:1;grid-row:1 / span 2}
+    :host([compact]) .haut{grid-column:2 / 4;flex-wrap:wrap;gap:0 8px}
+    :host([compact]) .lg{grid-column:2;height:36px}
+    :host([compact]) .modes,:host([compact]) .vise{display:none}
+    :host([compact]) .cible{font-size:18px}
+    .marche{display:none}
+    :host([compact]) .marche{display:grid;place-items:center;grid-column:3;width:40px;height:36px;padding:0;border-radius:18px 10px;--mdc-icon-size:20px}
+    :host([compact]) .marche[aria-pressed=true]{background:var(--primary-color);color:var(--text-primary-color,#fff)}
     @keyframes monte{0%{transform:translateY(12px);opacity:0}40%{opacity:1}100%{transform:translateY(-14px);opacity:0}}
     @keyframes pouls{50%{opacity:.55}}
     @keyframes galet{50%{transform:scale(1.04,.97)}}
@@ -62,6 +71,7 @@ import { vague, LECTEUR } from "./galets.js";
       this.config = config;
       this._vise = null;
       this._vu = this._modes = undefined;
+      this.toggleAttribute("compact", Boolean(config.compact));
       const root = this.shadowRoot || this.attachShadow({ mode: "open" });
       const dessin = DESSINS[config.design] ?? DESSINS.fonte;
       root.innerHTML = `<style>${LECTEUR}${CSS}</style><ha-card>
@@ -70,7 +80,7 @@ import { vague, LECTEUR } from "./galets.js";
           <svg viewBox="0 0 180 136" aria-hidden="true"><g class="r">${dessin}</g><g class="w"><path d="M50 30q-7-6 0-12t0-12"/><path d="M90 30q-7-6 0-12t0-12"/><path d="M130 30q-7-6 0-12t0-12"/></g></svg>
           <div class="vise" hidden></div></div>
         <div class="lg" role="slider" tabindex="0" aria-label="${tr("Température voulue")}"><div class="eau"><div class="corps"></div></div><div class="cible"></div></div>
-        <div class="modes"></div></ha-card>`;
+        <button class="marche" hidden><ha-icon icon="mdi:power" aria-hidden="true"></ha-icon></button><div class="modes"></div></ha-card>`;
       (window.galetsSurfaces ??= new Set()).add(this);
       const $ = (q) => root.querySelector(q), scene = $(".scene");
       /* sur le dessin, la température suit le doigt depuis la consigne ; sur le curseur, la position la donne.
@@ -109,6 +119,11 @@ import { vague, LECTEUR } from "./galets.js";
       glisser(barre, (e) => {
         const r = barre.getBoundingClientRect(), [bas, haut] = this.bornes(), pas = this.pas();
         return bas + Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (haut - bas) / pas) * pas;
+      });
+      $(".marche").addEventListener("click", () => {
+        const s = this.etat(), modes = s?.attributes.hvac_modes ?? [];
+        const hvac_mode = s?.state === "off" ? ["heat", "auto", "heat_cool"].find((m) => modes.includes(m)) : "off";
+        if (hvac_mode) this._hass.callService("climate", "set_hvac_mode", { entity_id: this.config.entity, hvac_mode });
       });
       $(".n").addEventListener("click", () => this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: this.config.entity } })));
       if (this._hass) this.hass = this._hass;
@@ -177,6 +192,10 @@ import { vague, LECTEUR } from "./galets.js";
         zone.setAttribute("aria-disabled", fixe);
         for (const [cle, v] of [["aria-valuemin", bas], ["aria-valuemax", haut], ["aria-valuenow", cible ?? 0]]) zone.setAttribute(cle, v);
       }
+      const marche = $(".marche");
+      marche.hidden = absent || !a.hvac_modes?.includes("off");
+      marche.setAttribute("aria-pressed", s?.state !== "off");
+      marche.setAttribute("aria-label", s?.state === "off" ? tr("Allumer") : tr("Éteindre"));
       this.boutons(absent ? {} : a, s?.state);
     }
     boutons(a, etat) {
@@ -212,4 +231,96 @@ import { vague, LECTEUR } from "./galets.js";
   }
 
   if (!customElements.get("galets-chauffage")) customElements.define("galets-chauffage", GaletsChauffage);
+
+  /* --- Tous les radiateurs : une ligne par radiateur, et des ordres pour toute la maison --- */
+  const TOUS = [["off", "Tout éteindre"], ["heat", "Tout allumer"], ["comfort", "Tout en confort"], ["eco", "Tout en éco"], ["frost_protection", "Tout en hors gel"]];
+  const CSS_GROUPE = `
+    ha-card:not(.galets-vide){display:block;padding:10px 14px 8px;border-radius:28px 14px}
+    [hidden]{display:none!important}
+    .haut{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+    .n{font-weight:700;font-size:15px}.e{font-size:13px;color:var(--secondary-text-color)}
+    .tous{display:flex;gap:6px;margin:8px 0 2px}
+    button{flex:1 1 0;min-width:0;height:40px;padding:0;display:grid;place-items:center;border:0;cursor:pointer;color:inherit;font:700 13px inherit;border-radius:20px 12px;background:rgba(127,127,127,.18);-webkit-tap-highlight-color:transparent}
+    button:focus-visible{outline:2px solid var(--primary-color)}
+    button.confirmer{flex:3 1 0;background:var(--primary-color);color:var(--text-primary-color,#fff)}
+    ha-icon{--mdc-icon-size:20px}
+    .liste>*{display:block;border-top:1px solid var(--divider-color,rgba(127,127,127,.2))}`;
+
+  class GaletsChauffageGroupe extends HTMLElement {
+    static getStubConfig() { return { design: "fonte" }; }
+    setConfig(config) {
+      this.config = config;
+      this._cle = null;
+      const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+      root.innerHTML = `<style>${CSS_GROUPE}</style><ha-card><div class="haut"><div class="n"></div><div class="e" aria-live="polite"></div></div><div class="tous"></div><div class="liste"></div></ha-card>`;
+      root.querySelector(".n").textContent = config.name || tr("Chauffage");
+      (window.galetsSurfaces ??= new Set()).add(this);
+      if (this._hass) this.hass = this._hass;
+    }
+    /* sans choix : tous les radiateurs de la maison */
+    radiateurs(hass) {
+      const choisis = this.config.entities?.length ? this.config.entities : Object.keys(hass.states).filter((id) => id.startsWith("climate.") && !hass.entities?.[id]?.hidden).sort();
+      return choisis.filter((id) => id.startsWith("climate.") && hass.states[id]);
+    }
+    set hass(hass) {
+      this._hass = hass;
+      const root = this.shadowRoot, ids = this.radiateurs(hass), cle = ids.join();
+      root.querySelector("ha-card:not(.galets-vide)").hidden = !ids.length;
+      vide(this, ids.length ? "" : tr("Aucun radiateur connecté dans la maison pour l’instant."));
+      const liste = root.querySelector(".liste");
+      if (cle !== this._cle) {
+        this._cle = cle;
+        liste.replaceChildren(...ids.map((entity) => {
+          const ligne = document.createElement("galets-chauffage");
+          ligne.setConfig({ entity, design: this.config.design, compact: true });
+          return ligne;
+        }));
+        this.boutons(ids);
+      }
+      [...liste.children].forEach((l) => { l.hass = hass; });
+      const chauffent = ids.filter((id) => hass.states[id].attributes.hvac_action === "heating").length;
+      root.querySelector(".e").textContent = chauffent ? `${chauffent} / ${ids.length} ${tr("en chauffe")}` : `${ids.length} ${tr("au repos")}`;
+    }
+    /* un radiateur sait-il exécuter cet ordre ? */
+    concernes(mode) {
+      return this.radiateurs(this._hass).filter((id) => {
+        const s = this._hass.states[id];
+        if (s.state === "unavailable") return false;
+        return mode === "off" || mode === "heat" ? s.attributes.hvac_modes?.includes(mode) : s.attributes.preset_modes?.includes(mode);
+      });
+    }
+    boutons() {
+      const zone = this.shadowRoot.querySelector(".tous");
+      zone.replaceChildren(...TOUS.filter(([mode]) => this.concernes(mode).length).map(([mode, texte]) => {
+        const b = document.createElement("button"), nom = tr(texte);
+        const icone = () => {
+          clearTimeout(b.minuterie);
+          b.classList.remove("confirmer");
+          const i = document.createElement("ha-icon");
+          i.setAttribute("icon", ICONES[mode]);
+          b.replaceChildren(i);
+          b.setAttribute("aria-label", nom);
+          b.title = nom;
+        };
+        icone();
+        /* toute la maison d'un coup : un deuxième toucher confirme */
+        b.onclick = () => {
+          if (!b.classList.contains("confirmer")) {
+            b.classList.add("confirmer");
+            b.textContent = `${nom} ?`;
+            b.setAttribute("aria-label", `${nom} ?`);
+            b.minuterie = setTimeout(icone, 4000);
+            return;
+          }
+          icone();
+          const entity_id = this.concernes(mode), type = mode === "off" || mode === "heat" ? "hvac_mode" : "preset_mode";
+          if (entity_id.length) this._hass.callService("climate", `set_${type}`, { entity_id, [type]: mode });
+        };
+        return b;
+      }));
+    }
+    getCardSize() { return 2 + (this._cle ? this._cle.split(",").length : 1) * 2; }
+    getGridOptions() { return { columns: "full", rows: "auto" }; }
+  }
+  if (!customElements.get("galets-chauffage-groupe")) customElements.define("galets-chauffage-groupe", GaletsChauffageGroupe);
 })();

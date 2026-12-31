@@ -3,6 +3,7 @@
 ## 0.7.0
 
 - New heating card for connected radiators (climate entities): six animated designs, target temperature by sliding on the liquid bar or on the drawing, modes and presets as icons on one line.
+- New card for all radiators at once: one line per radiator, and whole-home orders confirmed with a second tap.
 
 ## 0.6.6
 

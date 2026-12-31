@@ -30,7 +30,7 @@ class StrategieGalets extends HTMLElement {
         [camera && carte("cameras-auto", { interrupteurs: false }), carte("securite-auto", { groupes: ["mouvements", "piles"], marque: "*" })],
       ]),
       vue(tr("Appareils"), "appareils", "mdi:all-inclusive", [
-        Object.keys(hass.states).filter((id) => id.startsWith("climate.") && !hass.entities[id]?.hidden).sort().map((entity) => carte("chauffage", { entity })),
+        [Object.keys(hass.states).filter((id) => id.startsWith("climate.") && !hass.entities[id]?.hidden).length > 1 ? carte("chauffage-groupe") : a("climate") && carte("chauffage", { entity: a("climate") })],
         [carte("securite-auto", { groupes: ["prises", "energie"], marque: "*" })],
         [carte("securite-auto", { groupes: ["temperatures", "humidite"], marque: "*" })],
       ]),
