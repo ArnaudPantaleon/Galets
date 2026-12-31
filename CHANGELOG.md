@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.8.2
+## 0.8.3
 
 ### Changed
+- 3D house: the garage door is now on the back wall, behind the car, and drawn closed unless a sensor says it is open.
 - 3D house: the garden, the terrace and up to three garages now stand apart from the house, each on its own plot (several garages join into one building under a single roof). 16:9 layout on tablets and large screens, annexes below the house on phones.
 - New `jardin` option and garden decor; `garage` now accepts a number.
 
