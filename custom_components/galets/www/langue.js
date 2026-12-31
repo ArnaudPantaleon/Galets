@@ -23,6 +23,15 @@ export const FR = langue.startsWith("fr");
 export const LIEU = FR ? "fr-FR" : langue.startsWith("en") ? langue : "en";
 
 const EN = {
+  "Porte : capteur à venir": "Door: no sensor yet",
+  "Porte ouverte": "Door open",
+  "Porte fermée": "Door closed",
+  "PC allumé": "PC on",
+  "PC éteint": "PC off",
+  "Porte de garage": "Garage door",
+  "Aucun capteur relié pour l’instant : la porte est dessinée à moitié relevée.": "No sensor connected yet: the door is drawn half raised.",
+  "Toucher encore pour confirmer": "Tap again to confirm",
+  "Ordinateur": "Computer",
   "Dehors": "Outside",
   "Velux ouvert": "Skylight open",
   "Fenêtre ouverte": "Window open",

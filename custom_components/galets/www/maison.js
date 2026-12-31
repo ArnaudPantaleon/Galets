@@ -8,10 +8,10 @@ import { vague, LECTEUR } from "./galets.js";
   const charger = () => (meta ??= fetch(new URL("meta.json", BASE)).then((r) => r.json()).catch((e) => { meta = undefined; throw e; }));
 
   /* le décor d'une pièce se devine à son nom ; « types » dans la configuration a le dernier mot */
-  const DECORS = [["enfant", /enfant|kid|bebe|nursery/], ["chambre", /chambre|bedroom|parent/], ["salon", /salon|sejour|living|lounge/], ["cuisine", /cuisine|kitchen/],
+  const DECORS = [["enfant", /enfant|kid|bebe|nursery/], ["chambre", /chambre|bedroom|parent/], ["mezzanine", /mezzanine/], ["salon", /salon|sejour|living|lounge/], ["cuisine", /cuisine|kitchen/],
     ["bain", /sdb|bain|douche|bath|toilet|wc/], ["garage", /garage|carport/], ["buanderie", /buanderie|laundry|cellier/], ["technique", /technique|cave|chaufferie|sous.?sol|maison|utility/],
     ["atelier", /atelier|bureau|office|travaux|workshop/]];
-  const RANG = ["technique", "garage", "buanderie", "atelier", "cuisine", "grenier", "salon", "bain", "enfant", "chambre"];
+  const RANG = ["garage", "technique", "buanderie", "atelier", "cuisine", "grenier", "salon", "bain", "enfant", "chambre", "mezzanine"];
   const decor = (zone, nom) => { const t = `${zone} ${nom}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return DECORS.find(([, r]) => r.test(t))?.[0] ?? "grenier"; };
   const SAISONS = { hiver: "linear-gradient(#5d6f9e,#c9b7c4)", printemps: "linear-gradient(#6fb0e8,#e7f3df)", ete: "linear-gradient(#3d93e6,#ffe2ad)", automne: "linear-gradient(#7d8fae,#f0c58f)" };
   const saisonDe = (mois) => mois < 2 || mois === 11 ? "hiver" : mois < 5 ? "printemps" : mois < 8 ? "ete" : "automne";
@@ -46,6 +46,10 @@ import { vague, LECTEUR } from "./galets.js";
     .tangue{animation:tangue 1.7s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 80%}@keyframes tangue{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
     .rond{animation:rond 2.6s ease-out infinite;transform-box:fill-box;transform-origin:center}@keyframes rond{from{transform:scale(.4);opacity:.9}to{transform:scale(1.5);opacity:0}}
     .led{animation:led 1.3s steps(2,start) infinite}@keyframes led{50%{opacity:.15}}
+    .ventilo{animation:tourne 1.2s linear infinite;transform-box:fill-box;transform-origin:center}
+    .code{stroke-dasharray:80;animation:tape 3.2s linear infinite}@keyframes tape{from{stroke-dashoffset:80}60%,to{stroke-dashoffset:0}}
+    .courbe{stroke-dasharray:24 8;animation:vent 1.6s linear infinite}
+    .barre{transform-box:fill-box;transform-origin:bottom;animation:barre 1.8s ease-in-out infinite alternate}@keyframes barre{to{transform:scaleY(2.4)}}
     .linge{animation:tourne .9s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes tourne{to{transform:rotate(360deg)}}
     .dort *{animation-play-state:paused!important}
     dialog{width:min(980px,96vw);max-height:92vh;overflow:auto;box-sizing:border-box;padding:12px;color:#f2f6f4;background:linear-gradient(155deg,#24332d,#131a17);border:1px solid #ffffff33;border-radius:44px 22px 38px 26px;font-family:Montserrat,system-ui,sans-serif}
@@ -70,8 +74,11 @@ import { vague, LECTEUR } from "./galets.js";
     for (const [zone, a] of Object.entries(hass.areas ?? {})) {
       if (exclure.includes(zone)) continue;
       zones.set(zone, { zone, nom: a.name, niveau: hass.floors?.[a.floor_id]?.level ?? 0, type: config.types?.[zone] ?? decor(zone, a.name),
-        lumieres: [], prises: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], temperature: null });
+        lumieres: [], prises: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], temperature: null });
     }
+    /* un garage sans pièce dans Home Assistant (bâtiment à part) : option « garage » */
+    if (config.garage && ![...zones.values()].some((p) => p.type === "garage"))
+      zones.set("galets_garage", { zone: "galets_garage", nom: "Garage", niveau: 0, type: "garage", lumieres: [], prises: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], temperature: null });
     for (const [id, e] of Object.entries(hass.entities ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
       const piece = zones.get(e.area_id ?? hass.devices?.[e.device_id]?.area_id), s = hass.states[id];
       if (!piece || !s || e.hidden || e.entity_category) continue;
@@ -87,7 +94,11 @@ import { vague, LECTEUR } from "./galets.js";
       else if (domaine === "media_player" && classe === "tv") piece.teles.push(id);
       else if (domaine === "sensor" && classe === "temperature" && !piece.temperature && !/cpu|batter|puce|chip|cible|target/.test(nom)) piece.temperature = id;
     }
-    return [...zones.values()].sort((a, b) => a.niveau - b.niveau || RANG.indexOf(a.type) - RANG.indexOf(b.type) || a.nom.localeCompare(b.nom)).slice(0, 12);
+    const pieces = [...zones.values()];
+    const garage = pieces.find((p) => p.type === "garage"), bureau = pieces.find((p) => p.type === "mezzanine") ?? pieces.find((p) => p.type === "atelier");
+    if (garage) garage.portes = typeof config.porte_garage === "string" ? [config.porte_garage] : Object.keys(hass.states).filter((id) => /^(cover|binary_sensor)\./.test(id) && /^garage(_door)?$/.test(hass.states[id].attributes.device_class ?? "")).sort().slice(0, 1);
+    if (bureau) bureau.pcs = config.pc ? [config.pc].flat() : Object.keys(hass.states).filter((id) => /^(media_player|device_tracker)\.(pc|.*_pc|9070xt|desktop.*)$/.test(id));
+    return pieces.sort((a, b) => a.niveau - b.niveau || RANG.indexOf(a.type) - RANG.indexOf(b.type) || a.nom.localeCompare(b.nom)).slice(0, 12);
   };
   const lireVelux = (hass, config) => (config.velux ?? Object.keys(hass.states).filter((id) => {
     const s = hass.states[id], nom = `${id} ${s.attributes.friendly_name ?? ""}`.toLowerCase();
@@ -95,6 +106,8 @@ import { vague, LECTEUR } from "./galets.js";
   }).sort()).filter((id) => hass.states[id]).slice(0, 2);
   const ouvertVelux = (s) => !s ? 0 : s.entity_id?.startsWith("cover.") ? s.attributes.current_position ?? (s.state === "open" ? 80 : 0) : s.state === "on" ? 80 : 0;
 
+  /* part ouverte de la porte de garage ; null tant qu'aucun capteur ne la surveille */
+  const ouvertPorte = (s) => !s || ["unavailable", "unknown"].includes(s.state) ? null : s.attributes.current_position != null ? s.attributes.current_position / 100 : ["on", "open", "opening"].includes(s.state) ? 1 : 0;
   const lireEtat = (hass, p) => {
     const s = (id) => hass.states[id], on = (id) => s(id)?.state === "on";
     const allumees = p.lumieres.filter(on), couleur = allumees.map((id) => s(id).attributes.rgb_color).find(Boolean);
@@ -109,6 +122,8 @@ import { vague, LECTEUR } from "./galets.js";
       fenetre: p.fenetres.some(on),
       tele: p.teles.some((id) => !["off", "standby", "unavailable", "unknown", "idle"].includes(s(id)?.state)),
       lavage: p.lavage.some((id) => on(id) || nombre(s(id)?.state) > 10),
+      porte: ouvertPorte(s(p.portes[0])),
+      pc: p.pcs.some((id) => !["off", "unavailable", "unknown", "not_home", undefined].includes(s(id)?.state)),
     };
   };
 
@@ -195,7 +210,7 @@ import { vague, LECTEUR } from "./galets.js";
       root.querySelector("dialog").close();
       this._saison = saison;
       this._tuiles = [];
-      const liste = [...this._pieces], n = liste.length, cols = n <= 1 ? 1 : n <= 4 ? 2 : 3, etages = Math.ceil(n / cols), hiver = saison === "hiver", suf = hiver ? "" : "s";
+      const liste = [...this._pieces], n = liste.length, cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4, etages = Math.ceil(n / cols), hiver = saison === "hiver", suf = hiver ? "" : "s";
       while (liste.length < cols * etages) liste.push(null);
       let box = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
       const occupe = (k, dx, dy) => { const i = M.img[k]; box = { x0: Math.min(box.x0, i.x + dx), x1: Math.max(box.x1, i.x + i.w + dx), y0: Math.min(box.y0, i.y + dy), y1: Math.max(box.y1, i.y + i.h + dy) }; };
@@ -209,7 +224,7 @@ import { vague, LECTEUR } from "./galets.js";
           g.onanimationend = (ev) => { if (ev.target === g) { g.removeAttribute("class"); g.removeAttribute("style"); } };
         }
         this.image(type, g);
-        const t = { piece, type, g, rang, dx, dy, vu: { c: [...GRIS], n: 1, h: 0, f: 0, v: 0 } };
+        const t = { piece, type, g, rang, dx, dy, vu: { c: [...GRIS], n: 1, h: 0, f: 0, v: 0, p: 0 } };
         t.off = this.image(`${type}_off`, g, { class: "fondu" });
         this.decorer(t);
         occupe(type, dx, dy);
@@ -301,12 +316,32 @@ import { vague, LECTEUR } from "./galets.js";
         el("image", { href: new URL("canard.webp", BASE).href, x: x - m.w / 2, y: y - m.h * 0.66, width: m.w, height: m.h }, b);
         el("ellipse", { cx: x + 4, cy: y + 13, rx: 34, ry: 7, fill: "#cfe9f7", opacity: 0.75 }, a);
       }
+      if (p.ecrans) {
+        t.pc = el("g", { class: "fondu", style: "opacity:0" }, g);
+        p.ecrans.forEach((q, e) => {
+          const [a, b, , d] = q, m = `matrix(${(b[0] - a[0]) / 100} ${(b[1] - a[1]) / 100} ${(d[0] - a[0]) / 60} ${(d[1] - a[1]) / 60} ${a[0]} ${a[1]})`, ecran = el("g", { transform: m }, t.pc);
+          el("rect", { width: 100, height: 60, fill: ["#10233f", "#0f1f1a", "#2a1740"][e % 3] }, ecran);
+          if (e === 1) for (let k = 0; k < 7; k++) el("path", { class: "code", d: `M${6 + (k % 3) * 6} ${8 + k * 7}h${30 + ((k * 23) % 50)}`, stroke: k % 2 ? "#5dffa8" : "#9fd0ff", "stroke-width": 3, style: `animation-delay:-${k * 0.45}s` }, ecran);
+          else { el("path", { class: "courbe", d: "M4 46q10-26 20-12t20-8t20 6t32-20", fill: "none", stroke: e ? "#ff9ad5" : "#4fd1ff", "stroke-width": 3 }, ecran); for (let k = 0; k < 6; k++) el("rect", { class: "barre", x: 8 + k * 15, y: 44, width: 8, height: 12, fill: "#ffd56b", style: `animation-delay:-${k * 0.3}s` }, ecran); }
+        });
+        (p.ventilos ?? []).forEach(([x, y], k) => {
+          const v = el("g", { fill: "none", "stroke-width": 3.5 }, t.pc), c = ["#4fd1ff", "#c77dff", "#ff5fa2"][k % 3];
+          el("circle", { cx: x, cy: y, r: 13, stroke: c, opacity: 0.45 }, v);
+          el("circle", { class: "ventilo", cx: x, cy: y, r: 13, stroke: c, "stroke-dasharray": "22 19" }, v);
+        });
+      }
+      if (t.type === "garage") t.porte = el("g", { style: "pointer-events:none" }, g);
       if (p.leds) {
         p.leds.forEach(([x, y], k) => el("circle", { class: "led", cx: x, cy: y, r: 3.2, fill: k < 4 ? "#5dffa8" : "#ffb04a", style: `animation-delay:-${k * 0.37}s;animation-duration:${0.7 + k * 0.23}s` }, g));
+        if (!p.compteur) return this.murer(t);
         const [x, y] = p.compteur;
         t.lcd = el("text", { x, y: y + 3, "text-anchor": "middle", "font-size": 9, "font-weight": 700, fill: "#0d2b1c", "font-family": "monospace" }, g);
       }
-      /* le mur de gauche, transparent, devant tout ce qui bouge */
+      this.murer(t);
+    }
+    /* le mur de gauche, transparent, devant tout ce qui bouge, puis la zone à toucher */
+    murer(t) {
+      const piece = t.piece;
       const mur = el("g", { opacity: 0.4, style: "pointer-events:none" }, t.g);
       this.image(`${t.type}_mur`, mur);
       t.murOff = this.image(`${t.type}_mur_off`, mur, { class: "fondu" });
@@ -330,6 +365,7 @@ import { vague, LECTEUR } from "./galets.js";
         t.voile.setAttribute("opacity", eveil && s?.couleur ? 0.5 * s.intensite : 0);
         if (s?.couleur) t.flood.setAttribute("flood-color", s.couleur);
         if (t.tv) t.tv.style.opacity = eveil && s?.tele ? 1 : 0;
+        if (t.pc) t.pc.style.opacity = eveil && s?.pc ? 1 : 0;
         t.lave?.setAttribute("display", eveil && s?.lavage ? "inline" : "none");
         if (t.lcd) { const w = this.puissance(); t.lcd.textContent = eveil && w !== undefined ? `${w} W` : ""; }
       }
@@ -356,6 +392,7 @@ import { vague, LECTEUR } from "./galets.js";
             bouge = vers(t.vu, "h", chaud ? Math.max(0, Math.min(1, (c.consigne - 16) / 6)) : 0, 0.01) || bouge;
             if (bouge || !t.rad.peint) this.chauffer(t, chaud);
           }
+          if (t.porte && (vers(t.vu, "p", s.porte ?? 0.5, 0.004) || !t.porte.firstChild)) this.fermeture(t);
           if (t.fen) {
             let bouge = vers(t.vu, "f", s.fenetre ? 1 : 0, 0.004);
             bouge = vers(t.vu, "v", s.volet, 0.004) || bouge;
@@ -378,6 +415,15 @@ import { vague, LECTEUR } from "./galets.js";
       r.halo.setAttribute("opacity", (chaud ? 0.18 + 0.28 * t.vu.h : 0).toFixed(3));
       r.on.setAttribute("opacity", t.vu.h.toFixed(2));
       r.peint = true;
+    }
+    fermeture(t) {
+      const g = t.porte, o = t.vu.p, base = this._M.img[t.type], haut = 2.15, bas = o * haut * 0.86;
+      const q = (x, z) => { const [a, b] = this.dep(x, -1.7, z); return [a - base.x, b - base.y]; };
+      g.textContent = "";
+      el("polygon", { points: pts([q(-1.55, bas), q(1.55, bas), q(1.55, haut), q(-1.55, haut)]), fill: "#d9dde3", "fill-opacity": 0.96, stroke: "#8b929c", "stroke-width": 3 }, g);
+      for (let z = bas + 0.43; z < haut - 0.05; z += 0.43) { const a = q(-1.55, z), b = q(1.55, z); el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: "#a4abb5", "stroke-width": 3 }, g); }
+      if (haut - bas > 0.5) el("polygon", { points: pts([q(-0.16, bas + 0.16), q(0.16, bas + 0.16), q(0.16, bas + 0.23), q(-0.16, bas + 0.23)]), fill: "#4a5058" }, g);
+      el("polygon", { points: pts([q(-1.66, haut), q(1.66, haut), q(1.66, haut + 0.16), q(-1.66, haut + 0.16)]), fill: "#59606b" }, g);
     }
     ouvrant(t) {
       const g = t.fen.g, vf = t.vu.f, vv = t.vu.v, saison = this._saison;
@@ -419,8 +465,8 @@ import { vague, LECTEUR } from "./galets.js";
         const s = t.etat;
         if (!s) continue;
         const i = M.img[t.type], w = this.puissance();
-        const al = s.fenetre ? tr("Fenêtre ouverte") : s.lavage ? tr("Lavage en cours") : s.chauffage?.marche && s.chauffage.consigne !== undefined ? `${tr("Consigne")} ${ecrit(s.chauffage.consigne)}°`
-          : t.type === "technique" && w !== undefined ? `${ecrit(w, 0)} W` : "";
+        const al = t.type === "garage" && s.porte === null ? tr("Porte : capteur à venir") : t.type === "garage" && s.porte > 0 ? tr("Porte ouverte") : s.fenetre ? tr("Fenêtre ouverte") : s.lavage ? tr("Lavage en cours") : s.chauffage?.marche && s.chauffage.consigne !== undefined ? `${tr("Consigne")} ${ecrit(s.chauffage.consigne)}°`
+          : s.pc ? tr("PC allumé") : t.type === "technique" && w !== undefined ? `${ecrit(w, 0)} W` : "";
         bulle(i.x + t.dx + i.w * 0.52, i.y + t.dy + i.h * 0.21, s.temperature === undefined ? t.piece.nom : `${t.piece.nom} ${ecrit(s.temperature)}°`, al);
       }
     }
@@ -527,6 +573,20 @@ import { vague, LECTEUR } from "./galets.js";
           });
         }
       }
+      if (p.type === "garage") {
+        titre(tr("Porte de garage"));
+        const id = p.portes[0];
+        R.append(html("p", "", s.porte === null ? tr("Aucun capteur relié pour l’instant : la porte est dessinée à moitié relevée.") : s.porte > 0 ? tr("Porte ouverte") : tr("Porte fermée")));
+        if (id?.startsWith("cover.")) {
+          const d = rang();
+          /* comme une serrure : jamais d'ouverture sur un seul appui */
+          for (const [texte, service] of [[tr("Ouvrir"), "open_cover"], [tr("Fermer"), "close_cover"]]) bouton(d, texte, false, (b) => {
+            if (!b.classList.contains("sur")) { b.classList.add("sur"); b.textContent = tr("Toucher encore pour confirmer"); return; }
+            this.commander(b, "cover", service, { entity_id: id });
+          });
+        }
+      }
+      if (p.pcs.length) { titre(tr("Ordinateur")); R.append(html("p", "", s.pc ? tr("PC allumé") : tr("PC éteint"))); }
       if (p.type === "technique") {
         const w = this.puissance(), e = hass.states[this._energie];
         titre(tr("Électricité"));

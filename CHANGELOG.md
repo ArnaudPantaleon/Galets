@@ -2,7 +2,7 @@
 
 ## 0.8.0
 
-- New house card: a 3D home with one room per area and per floor. Lights, radiators, windows, shutters, skylights and the washing machine are animated from their state, with a decor per season; touch a room to see it up close and control it. Options: `types` (decor per area), `exclure`, `velux`, `meteo`, `puissance`, `energie`.
+- New house card: a 3D home with one room per area and per floor. Lights, radiators, windows, shutters, skylights and the washing machine are animated from their state, with a decor per season; touch a room to see it up close and control it. A mezzanine office with animated PC screens and fans, and a garage with its sectional door. Options: `garage`, `porte_garage`, `pc`, `types` (decor per area), `exclure`, `velux`, `meteo`, `puissance`, `energie`.
 
 ## 0.7.0
 
