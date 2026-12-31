@@ -482,7 +482,14 @@ const EN = {
   "Notifications": "Notifications",
   "Options": "Options",
   "Effets de saison": "Seasonal effects",
-  "Seuil des piles": "Battery threshold"
+  "Seuil des piles": "Battery threshold",
+  "Interrupteurs": "Switches",
+  "Pièces extérieures (terrasse, jardin…)": "Outdoor areas (terrace, garden…)",
+  "Ajouter un garage (sans pièce dans Home Assistant)": "Add a garage (without an area in Home Assistant)",
+  "Capteur ou commande de la porte de garage": "Garage door sensor or control",
+  "Ordinateurs du bureau": "Desk computers",
+  "Galets a été mis à jour : rechargez la page.": "Galets has been updated: reload the page.",
+  "Recharger": "Reload"
 };
 
 /** Texte dans la langue de la personne ; {0}, {1}… sont remplacés par les valeurs. */

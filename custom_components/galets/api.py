@@ -1,4 +1,4 @@
-"""WebSocket commands of the "Mes notifications" card, and the galets.notify action."""
+"""WebSocket commands of the cards, and the galets.notify action."""
 
 from typing import Any
 
@@ -138,11 +138,23 @@ async def ws_set(
     connection.send_result(msg["id"])
 
 
+@websocket_api.websocket_command({probatio.Required("type"): "galets/version"})
+@callback
+def ws_version(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Tell which cards are served, so a page holding older ones can reload."""
+    connection.send_result(msg["id"], {"url": hass.data[DOMAIN]})
+
+
 @callback
 def async_register(hass: HomeAssistant) -> None:
     """Register the commands and the action."""
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_set)
+    websocket_api.async_register_command(hass, ws_version)
 
     async def notify(call: ServiceCall) -> None:
         if not (notifier := _notifier(hass)):

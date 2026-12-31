@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2
+
+- House card: outdoor areas (terrace, garden, balcony…) get their own 3D decor. Every switch of a room can be controlled; outdoors, or in a room without a connected lamp, it lights the room. Switches that may drive a gate, a siren or an appliance ask for a second tap.
+- House card: outdoor areas, garage, garage door and computers can be set in the visual editor.
+- After an update, a page still holding older files offers to reload.
+
 ## 0.8.1
 
 - The Galets dashboard can be edited with the pencil right away: it is saved the first time an administrator opens it. Its automatic lists still follow the devices of the home.

@@ -73,6 +73,8 @@ async def test_all_in_one(hass, config_dir, hass_client, hass_client_no_auth, ha
 
     client = await hass_client_no_auth()
     url = next(u for u in hass.data[DATA_EXTRA_MODULE_URL].urls if "galets" in u)
+    await ws.send_json_auto_id({"type": "galets/version"})
+    assert (await ws.receive_json())["result"] == {"url": url}
     www = Path(__file__).parents[1] / "custom_components/galets/www"
     for f in (f for f in www.rglob("*") if f.is_file()):
         assert (await client.get(url.replace("index.js", f.relative_to(www).as_posix()))).status == 200, f.name

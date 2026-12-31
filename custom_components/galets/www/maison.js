@@ -8,11 +8,15 @@ import { vague, LECTEUR } from "./galets.js";
   const charger = () => (meta ??= fetch(new URL("meta.json", BASE)).then((r) => r.json()).catch((e) => { meta = undefined; throw e; }));
 
   /* le décor d'une pièce se devine à son nom ; « types » dans la configuration a le dernier mot */
-  const DECORS = [["enfant", /enfant|kid|bebe|nursery/], ["chambre", /chambre|bedroom|parent/], ["mezzanine", /mezzanine/], ["salon", /salon|sejour|living|lounge/], ["cuisine", /cuisine|kitchen/],
+  const DECORS = [["exterieur", /terrasse|jardin|balcon|exterieur|outdoor|patio|piscine|garden|veranda|porche|allee|\b(cour|yard)\b/], ["enfant", /enfant|kid|bebe|nursery/], ["chambre", /chambre|bedroom|parent/], ["mezzanine", /mezzanine/], ["salon", /salon|sejour|living|lounge/], ["cuisine", /cuisine|kitchen/],
     ["bain", /sdb|bain|douche|bath|toilet|wc/], ["garage", /garage|carport/], ["buanderie", /buanderie|laundry|cellier/], ["technique", /technique|cave|chaufferie|sous.?sol|maison|utility/],
     ["atelier", /atelier|bureau|office|travaux|workshop/]];
-  const RANG = ["garage", "technique", "buanderie", "atelier", "cuisine", "grenier", "salon", "bain", "enfant", "chambre", "mezzanine"];
+  const RANG = ["exterieur", "garage", "technique", "buanderie", "atelier", "cuisine", "grenier", "salon", "bain", "enfant", "chambre", "mezzanine"];
   const decor = (zone, nom) => { const t = `${zone} ${nom}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return DECORS.find(([, r]) => r.test(t))?.[0] ?? "grenier"; };
+  /* ces interrupteurs commandent autre chose qu’une lampe : toujours confirmer */
+  const SENSIBLE = /sirene|siren|alarm|portail|porte|garage|gate|door|serrure|lock|gache|congel|freezer|frigo|fridge|box|router|serveur|server|nas\b|pompe|pump|chaudiere|boiler|chauffe/;
+  const REGLAGE = /detection|motion|child.?lock|securite.?enfant|indicat|[ _]led\b|permit.?join|do.?not.?disturb|ne.?pas.?deranger|shuffle|repeat|update/;
+  const simple = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const SAISONS = { hiver: "linear-gradient(#5d6f9e,#c9b7c4)", printemps: "linear-gradient(#6fb0e8,#e7f3df)", ete: "linear-gradient(#3d93e6,#ffe2ad)", automne: "linear-gradient(#7d8fae,#f0c58f)" };
   const saisonDe = (mois) => mois < 2 || mois === 11 ? "hiver" : mois < 5 ? "printemps" : mois < 8 ? "ete" : "automne";
 
@@ -73,12 +77,12 @@ import { vague, LECTEUR } from "./galets.js";
     const exclure = config.exclure ?? [], zones = new Map();
     for (const [zone, a] of Object.entries(hass.areas ?? {})) {
       if (exclure.includes(zone)) continue;
-      zones.set(zone, { zone, nom: a.name, niveau: hass.floors?.[a.floor_id]?.level ?? 0, type: config.types?.[zone] ?? decor(zone, a.name),
-        lumieres: [], prises: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], temperature: null });
+      zones.set(zone, { zone, nom: a.name, niveau: hass.floors?.[a.floor_id]?.level ?? 0, type: config.types?.[zone] ?? (config.exterieur?.includes(zone) ? "exterieur" : decor(zone, a.name)),
+        lumieres: [], prises: [], interrupteurs: [], sensibles: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], temperature: null });
     }
     /* un garage sans pièce dans Home Assistant (bâtiment à part) : option « garage » */
     if (config.garage && ![...zones.values()].some((p) => p.type === "garage"))
-      zones.set("galets_garage", { zone: "galets_garage", nom: "Garage", niveau: 0, type: "garage", lumieres: [], prises: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], temperature: null });
+      zones.set("galets_garage", { zone: "galets_garage", nom: "Garage", niveau: 0, type: "garage", lumieres: [], prises: [], interrupteurs: [], sensibles: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], temperature: null });
     for (const [id, e] of Object.entries(hass.entities ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
       const piece = zones.get(e.area_id ?? hass.devices?.[e.device_id]?.area_id), s = hass.states[id];
       if (!piece || !s || e.hidden || e.entity_category) continue;
@@ -88,13 +92,19 @@ import { vague, LECTEUR } from "./galets.js";
       } else if (domaine === "light") { if (!/screen|écran|ecran|[ _]led\b/.test(nom)) piece.lumieres.push(id); }
       else if (domaine === "switch" && /lumi|lampe|plafonnier|applique/.test(nom)) piece.lumieres.push(id);
       else if (domaine === "switch" && classe === "outlet") piece.prises.push(id);
-      else if (domaine === "climate") piece.chauffages.push(id);
+      else if (domaine === "switch") {
+        if (REGLAGE.test(simple(nom))) continue;
+        piece.interrupteurs.push(id);
+        if (SENSIBLE.test(simple(nom))) piece.sensibles.push(id);
+      } else if (domaine === "climate") piece.chauffages.push(id);
       else if (domaine === "cover" && classe !== "window" && classe !== "garage" && classe !== "gate") piece.volets.push(id);
       else if (domaine === "binary_sensor" && (classe === "window" || classe === "opening") && !/velux/.test(nom)) piece.fenetres.push(id);
       else if (domaine === "media_player" && classe === "tv") piece.teles.push(id);
       else if (domaine === "sensor" && classe === "temperature" && !piece.temperature && !/cpu|batter|puce|chip|cible|target/.test(nom)) piece.temperature = id;
     }
     const pieces = [...zones.values()];
+    /* dehors, ou sans lampe connectée, un interrupteur ordinaire est celui de la lumière */
+    for (const p of pieces) p.eclairage = p.type === "exterieur" || !p.lumieres.length ? [...p.lumieres, ...p.interrupteurs.filter((id) => !p.sensibles.includes(id))] : p.lumieres;
     const garage = pieces.find((p) => p.type === "garage"), bureau = pieces.find((p) => p.type === "mezzanine") ?? pieces.find((p) => p.type === "atelier");
     if (garage) garage.portes = typeof config.porte_garage === "string" ? [config.porte_garage] : Object.keys(hass.states).filter((id) => /^(cover|binary_sensor)\./.test(id) && /^garage(_door)?$/.test(hass.states[id].attributes.device_class ?? "")).sort().slice(0, 1);
     if (bureau) bureau.pcs = config.pc ? [config.pc].flat() : Object.keys(hass.states).filter((id) => /^(media_player|device_tracker)\.(pc|.*_pc|9070xt|desktop.*)$/.test(id));
@@ -110,11 +120,11 @@ import { vague, LECTEUR } from "./galets.js";
   const ouvertPorte = (s) => !s || ["unavailable", "unknown"].includes(s.state) ? null : s.attributes.current_position != null ? s.attributes.current_position / 100 : ["on", "open", "opening"].includes(s.state) ? 1 : 0;
   const lireEtat = (hass, p) => {
     const s = (id) => hass.states[id], on = (id) => s(id)?.state === "on";
-    const allumees = p.lumieres.filter(on), couleur = allumees.map((id) => s(id).attributes.rgb_color).find(Boolean);
+    const allumees = p.eclairage.filter(on), couleur = allumees.map((id) => s(id).attributes.rgb_color).find(Boolean);
     const vif = allumees.map((id) => s(id).attributes.brightness).filter((v) => v != null);
     const c = s(p.chauffages[0]), v = s(p.volets[0]);
     return {
-      aLumiere: p.lumieres.length > 0, lumiere: allumees.length > 0, intensite: vif.length ? vif.reduce((a, b) => a + b, 0) / vif.length / 255 : 1,
+      aLumiere: p.eclairage.length > 0, lumiere: allumees.length > 0, intensite: vif.length ? vif.reduce((a, b) => a + b, 0) / vif.length / 255 : 1,
       couleur: couleur ? `rgb(${couleur})` : null,
       temperature: nombre(s(p.temperature)?.state) ?? nombre(c?.attributes.current_temperature),
       chauffage: c ? { consigne: nombre(c.attributes.temperature), marche: c.state !== "off" && c.state !== "unavailable" } : null,
@@ -181,7 +191,7 @@ import { vague, LECTEUR } from "./galets.js";
       }
       /* on ne touche à rien tant qu'aucun appareil de la maison n'a changé */
       const cle = JSON.stringify([this._pieces.map((p) => lireEtat(hass, p)), this._velux.map((id) => ouvertVelux(hass.states[id])), this.dehors(), this.puissance(), hass.states[this._energie]?.state,
-        this._pieces.flatMap((p) => [...p.lumieres, ...p.prises].map((id) => hass.states[id]?.state))]);
+        this._pieces.flatMap((p) => [...p.lumieres, ...p.prises, ...p.interrupteurs].map((id) => hass.states[id]?.state))]);
       const structure = saisonDe(new Date().getMonth());
       if (structure !== this._structure) { this._structure = structure; this._cle = cle; this.construire(structure); this.appliquer(); return; }
       if (cle === this._cle) return;
@@ -359,7 +369,7 @@ import { vague, LECTEUR } from "./galets.js";
         const s = t.piece ? lireEtat(hass, t.piece) : null, eveil = this._eveil;
         t.etat = s;
         /* sans lumière connectée, la pièce suit le jour et la nuit */
-        const ombre = !eveil ? 1 : !s ? (nuit ? 0.7 : 0.15) : s.aLumiere ? (s.lumiere ? 0.75 * (1 - s.intensite) : nuit ? 1 : 0.7) : nuit ? 0.6 : 0.1;
+        const ombre = !eveil ? 1 : !s ? (nuit ? 0.7 : 0.15) : s.aLumiere && (t.type !== "exterieur" || s.lumiere || nuit) ? (s.lumiere ? 0.75 * (1 - s.intensite) : nuit ? 1 : 0.7) : nuit ? 0.6 : 0.1;
         t.off.setAttribute("opacity", ombre);
         t.murOff.setAttribute("opacity", ombre);
         t.voile.setAttribute("opacity", eveil && s?.couleur ? 0.5 * s.intensite : 0);
@@ -561,6 +571,17 @@ import { vague, LECTEUR } from "./galets.js";
       }
       for (const id of p.teles) { titre(nomDe(id)); bouton(rang(), tr("Ouvrir la télé"), false, () => { this.shadowRoot.querySelector("dialog").close(); this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: id } })); }); }
       if (p.lavage.length) { titre(tr("Lave-linge")); R.append(html("p", "", s.lavage ? tr("Lavage en cours") : tr("Arrêté"))); }
+      if (p.interrupteurs.length) {
+        titre(tr("Interrupteurs"));
+        const d = rang();
+        for (const id of p.interrupteurs) {
+          const marche = hass.states[id]?.state === "on";
+          bouton(d, nomDe(id), marche, (b) => {
+            if (p.sensibles.includes(id) && !b.classList.contains("sur")) { b.classList.add("sur"); b.textContent = tr("Toucher encore pour confirmer"); return; }
+            this.commander(b, "switch", marche ? "turn_off" : "turn_on", { entity_id: id });
+          });
+        }
+      }
       if (p.prises.length) {
         titre(tr("Prises"));
         const d = rang();

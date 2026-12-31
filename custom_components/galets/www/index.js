@@ -1,4 +1,5 @@
 /* Galets : point d'entrée. L'adresse contient la version, donc aucun ancien fichier ne reste en cache. */
+import "./version.js";
 import "./surfaces.js";
 import "./galets.js";
 import "./saisons.js";
