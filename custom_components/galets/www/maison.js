@@ -129,6 +129,12 @@ import { vague, LECTEUR } from "./galets.js";
       else if (domaine === "sensor" && classe === "temperature" && !piece.temperature && !/cpu|batter|puce|chip|cible|target/.test(nom)) piece.temperature = id;
     }
     const pieces = [...zones.values()];
+    /* « gauche » avant « droite », pour les boutons comme pour les suspensions */
+    const rang = (id) => { const n = `${id} ${hass.states[id]?.attributes.friendly_name ?? ""}`.toLowerCase(); return /gauche|left/.test(n) ? 0 : /droit|right/.test(n) ? 2 : 1; };
+    for (const p of pieces) p.lumieres.sort((a, b) => rang(a) - rang(b));
+    /* l'ordre choisi dans les réglages de la carte passe devant */
+    const choisi = [config.ordre_lumieres ?? []].flat(), place = (id) => (choisi.includes(id) ? choisi.indexOf(id) : choisi.length);
+    for (const p of pieces) for (const liste of [p.lumieres, p.interrupteurs]) liste.sort((a, b) => place(a) - place(b));
     /* « mouvement » : les détecteurs qui appartiennent à l'appareil d'une caméra */
     const appareil = (id) => hass.entities[id]?.device_id;
     for (const p of pieces) {
@@ -472,8 +478,7 @@ import { vague, LECTEUR } from "./galets.js";
     /* plusieurs lumières dans la pièce : une suspension par lumière, chacune suit la sienne (quatre au plus) */
     suspendre(t, g, i) {
       const nom = `lampe_${t.img}`, l = this._M.img[nom], base = this._M.img[t.img];
-      const rang = (id) => { const n = `${id} ${this._hass.states[id]?.attributes.friendly_name ?? ""}`.toLowerCase(); return /gauche|left/.test(n) ? 0 : /droit|right/.test(n) ? 2 : 1; };
-      const ids = [...t.piece.eclairage].sort((a, b) => rang(a) - rang(b)).slice(0, 4);
+      const ids = t.piece.eclairage.slice(0, 4);
       const grad = el("radialGradient", { id: `l${i}` }, t.g.ownerSVGElement.querySelector("defs"));
       el("stop", { offset: 0, "stop-color": "#ffd58a", "stop-opacity": 0.85 }, grad);
       el("stop", { offset: 1, "stop-color": "#ffd58a", "stop-opacity": 0 }, grad);

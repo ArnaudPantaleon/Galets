@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.9
+
+### Added
+- House card setting to choose the order of light buttons (and pendant lamps) by dragging.
+
+### Fixed
+- Light buttons are ordered left then right when their names say so, matching the pendant lamps.
+
 ## 0.8.8
 
 ### Added

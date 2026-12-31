@@ -71,7 +71,7 @@ La carte « Maison » dessine votre logement d'après les pièces de Home Assist
 
 Pour démarrer : rangez vos appareils dans des pièces (**Paramètres > Pièces**), puis ajoutez la carte « Galets · Maison » sur une vue de type « Panneau (carte unique) ».
 
-Le décor de chaque pièce se devine à son nom (salon, cuisine, chambre, salle de bain, bureau, garage, terrasse, jardin…). Dans l'éditeur de la carte, vous choisissez les terrasses et les jardins, les pièces à masquer, le nombre de garages sans pièce dans Home Assistant, les portes de garage et les ordinateurs. Une pièce « Entrée » a son escalier et ses deux coussins ; avec « Chiens dans l’entrée » (1 ou 2), des chiens y jouent et y dorment selon l’heure. Les interrupteurs d'une pièce sont tous commandables ; ceux qui peuvent actionner un portail, une sirène ou un appareil ménager demandent un second appui.
+Le décor de chaque pièce se devine à son nom (salon, cuisine, chambre, salle de bain, bureau, garage, terrasse, jardin…). Dans l'éditeur de la carte, vous choisissez les terrasses et les jardins, les pièces à masquer, le nombre de garages sans pièce dans Home Assistant, les portes de garage, les ordinateurs et l’ordre des boutons de lumière. Une pièce « Entrée » a son escalier et ses deux coussins ; avec « Chiens dans l’entrée » (1 ou 2), des chiens y jouent et y dorment selon l’heure. Les interrupteurs d'une pièce sont tous commandables ; ceux qui peuvent actionner un portail, une sirène ou un appareil ménager demandent un second appui.
 
 ## Le chauffage
 

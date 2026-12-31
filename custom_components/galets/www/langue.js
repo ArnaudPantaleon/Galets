@@ -496,6 +496,7 @@ const EN = {
   "Garages à part (sans pièce dans Home Assistant)": "Separate garages (without an area in Home Assistant)",
   "Portes de garage (capteurs ou commandes)": "Garage doors (sensors or controls)",
   "Ordinateurs du bureau": "Desk computers",
+    "Ordre des boutons de lumière (glisser pour ranger)": "Order of light buttons (drag to sort)",
   "Galets a été mis à jour : rechargez la page.": "Galets has been updated: reload the page.",
   "Recharger": "Reload"
 };
