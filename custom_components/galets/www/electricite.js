@@ -1,7 +1,9 @@
 /* Galets : consommation électrique (intégration myEnedis / MyElectricalData). Aucune dépendance. */
 import { tr, LIEU, FR } from "./langue.js";
+import { vide } from "./vide.js";
 (() => {
   const CSS = `
+    [hidden]{display:none!important}
     ha-card{display:block;padding:16px 18px 14px;border-radius:28px 14px;cursor:pointer;overflow:hidden}
     .haut{display:flex;align-items:center;gap:12px}
     ha-icon{--mdc-icon-size:28px;color:var(--primary-color);flex:none}
@@ -61,7 +63,7 @@ import { tr, LIEU, FR } from "./langue.js";
     static getConfigForm() {
       return {
         schema: [
-          { name: "entity", required: true, selector: { entity: { domain: "sensor", integration: "myenedis" } } },
+          { name: "entity", selector: { entity: { domain: "sensor", integration: "myenedis" } } },
           { name: "name", selector: { text: {} } },
           { name: "abonnement", selector: { number: { min: 0, max: 200, step: 0.01, mode: "box", unit_of_measurement: "€/mois" } } },
           { name: "historique", selector: { statistic: {} } },
@@ -70,7 +72,6 @@ import { tr, LIEU, FR } from "./langue.js";
       };
     }
     setConfig(config) {
-      if (!config.entity) throw new Error(tr("Indiquer « entity »"));
       this.config = config;
       this._cle = null;
       this._stats = null;
@@ -98,7 +99,19 @@ import { tr, LIEU, FR } from "./langue.js";
       r.querySelector("ha-card").addEventListener("click", () =>
         this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: this.config.entity } })));
     }
+    /* sans réglage : le premier compteur Linky trouvé ; aucun : la carte le dit */
+    trouverCompteur(hass) {
+      if (!this.config.entity) {
+        const entity = trouver(hass);
+        if (entity) this.config = { ...this.config, entity };
+      }
+      const la = Boolean(this.config.entity);
+      this.shadowRoot.querySelector("ha-card:not(.galets-vide)").hidden = !la;
+      vide(this, la ? "" : tr("Aucun compteur Linky (intégration MyElectricalData) dans la maison pour l’instant."));
+      return la;
+    }
     set hass(hass) {
+      if (!this.trouverCompteur(hass)) return;
       const s = hass.states[this.config.entity];
       this._chargerAnnee(hass, s);
       const cle = s ? s.state + JSON.stringify(s.attributes) : "absent";
@@ -239,7 +252,6 @@ import { tr, LIEU, FR } from "./langue.js";
       return { schema: [...form.schema, { name: "temperature", selector: { entity: { domain: "sensor", device_class: "temperature" } } }, { name: "meteo", selector: { boolean: {} } }], computeLabel: (s) => (s.name === "meteo" ? tr("Températures extérieures (Open-Meteo, envoie la position arrondie)") : s.name === "temperature" ? tr("Thermomètre extérieur") : libelle(s)) };
     }
     setConfig(config) {
-      if (!config.entity) throw new Error(tr("Indiquer « entity »"));
       this.config = config;
       this._cle = this._stats = this._demande = this._choix = this._meteoDemande = this._capteurDemande = null;
       this._temps = new Map();
@@ -257,7 +269,19 @@ import { tr, LIEU, FR } from "./langue.js";
         this._histo();
       });
     }
+    /* sans réglage : le premier compteur Linky trouvé ; aucun : la carte le dit */
+    trouverCompteur(hass) {
+      if (!this.config.entity) {
+        const entity = trouver(hass);
+        if (entity) this.config = { ...this.config, entity };
+      }
+      const la = Boolean(this.config.entity);
+      this.shadowRoot.querySelector("ha-card:not(.galets-vide)").hidden = !la;
+      vide(this, la ? "" : tr("Aucun compteur Linky (intégration MyElectricalData) dans la maison pour l’instant."));
+      return la;
+    }
     set hass(hass) {
+      if (!this.trouverCompteur(hass)) return;
       const s = hass.states[this.config.entity];
       this._chargerAnnee(hass, s);
       this._chargerMeteo(hass);

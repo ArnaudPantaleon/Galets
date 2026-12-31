@@ -1,6 +1,7 @@
 /* Galets : cartes organiques pour Home Assistant, sans dépendance. */
 import { tr, LIEU, FR } from "./langue.js";
 import { RAYONS, lireMots, rayonDe } from "./rayons.js";
+import { vide, premier } from "./vide.js";
 const CALM = matchMedia("(prefers-reduced-motion: reduce)");
 
 const BASE = `
@@ -64,12 +65,25 @@ class Galet extends HTMLElement {
   watched() {
     return this.config.entity ? [this.config.entity] : [];
   }
+  /* rend le message à afficher s'il manque un appareil, rien sinon */
+  completer() {}
+  prendre(hass, domaine, texte) {
+    if (this.config.entity) return;
+    const entity = premier(hass, domaine);
+    if (!entity) return texte;
+    this.config = { ...this.config, entity };
+  }
   set hass(hass) {
     this._hass = hass;
-    const first = !this.shadowRoot;
+    const first = !this._construit;
     if (first) {
+      /* réglage laissé vide : la carte prend ce qu'elle trouve dans la maison */
+      const manque = this.completer(hass);
+      vide(this, manque);
+      if (manque) return;
+      this._construit = true;
       SURFACES.add(this);
-      const root = this.attachShadow({ mode: "open" });
+      const root = this.shadowRoot || this.attachShadow({ mode: "open" });
       root.append(el("style", "", BASE + this.constructor.css));
       this.build(root);
     }
@@ -174,6 +188,12 @@ class GaletsTuile extends Galet {
   button.loin{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:32px;height:32px;min-height:0;padding:0;
     justify-content:center;border-radius:50%;background:rgba(0,0,0,.35);opacity:.6;--mdc-icon-size:18px}
   button.loin[aria-pressed="true"]{background:#fff;color:#111;opacity:1}`;
+  completer(hass) {
+    if (this.config.entity) return;
+    const entity = premier(hass, "light") ?? premier(hass, "switch") ?? premier(hass, "sensor");
+    if (!entity) return tr("Aucun appareil à afficher pour l’instant.");
+    this.config = { ...this.config, entity };
+  }
 
   watched() {
     return [this.config.entity, this.config.absent].filter(Boolean);
@@ -258,7 +278,7 @@ class GaletsNotif extends Galet {
   .ligne[aria-checked="true"] i::after{transform:translateX(20px);opacity:1}`;
 
   watched() {
-    return this.config.lignes.flatMap((l) => l.entities);
+    return (this.config.lignes ??= []).flatMap((l) => l.entities);
   }
   getCardSize() {
     return 3;
@@ -269,7 +289,7 @@ class GaletsNotif extends Galet {
     const head = el("header");
     head.append(icon(this.config.icon ?? "mdi:bell"), el("span", "", this.config.name));
     card.append(head);
-    this.lignes_ = this.config.lignes.map((ligne) => {
+    this.lignes_ = (this.config.lignes ??= []).map((ligne) => {
       const button = el("button", "ligne");
       button.setAttribute("role", "switch");
       button.append(icon(ligne.icon), el("span", "", ligne.label), el("i"));
@@ -988,6 +1008,13 @@ class GaletsCadre extends Galet {
   @keyframes glisse{from{opacity:0;transform:translateY(100%)}}
   @keyframes envol{to{opacity:0;transform:translateY(-100%)}}
   @keyframes ring{50%{box-shadow:0 0 0 9px rgba(255,196,92,.35)}}`;
+  completer(hass) {
+    if (this.config.card) return;
+    const camera = premier(hass, "camera"), meteo = premier(hass, "weather");
+    if (!camera && !meteo) return tr("Choisir dans les réglages la carte à encadrer.");
+    this.config = { ...this.config, card: camera ? { type: "picture-entity", entity: camera, show_state: false, camera_view: "auto", aspect_ratio: "16:9" }
+      : { type: "weather-forecast", entity: meteo } };
+  }
 
   set hass(hass) {
     super.hass = hass;
@@ -1103,6 +1130,7 @@ class GaletsMaintenant extends Galet {
   .txt{animation:swap .5s ease}
   @keyframes sway{50%{transform:rotate(9deg)}}
   @keyframes swap{from{opacity:0;transform:translateY(8px)}}`;
+  completer(hass) { return this.prendre(hass, "weather", tr("Aucune météo dans la maison pour l’instant.")); }
 
   build(root) {
     SURFACES.delete(this);
@@ -1119,7 +1147,7 @@ class GaletsMaintenant extends Galet {
     this.forecast = {};
   }
   connectedCallback() {
-    this.timer = setInterval(() => { this.page += 1; this.update(true); }, 5000);
+    this.timer = setInterval(() => { if (this.line) { this.page += 1; this.update(true); } }, 5000);
     if (this.line) this.listen();
   }
   disconnectedCallback() {
@@ -1187,6 +1215,7 @@ class GaletsAlarme extends Galet {
   .modes button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;font-size:11px;
     background:rgba(255,255,255,.08);border-radius:22px 14px 20px 16px;transition:background .3s,border-radius .5s}
   .modes button[aria-pressed=true]{background:var(--accent);border-radius:14px 22px 16px 20px}`;
+  completer(hass) { return this.prendre(hass, "alarm_control_panel", tr("Aucune alarme dans la maison pour l’instant.")); }
 
   static MODES = [
     ["armed_home", "alarm_arm_home", tr("Présent"), "mdi:shield-home", "#c2660c"],
@@ -1256,6 +1285,12 @@ class GaletsSirenes extends Galet {
   ha-card.ask ha-icon{animation:shake .4s ease-in-out infinite}
   @keyframes siren{50%{box-shadow:0 0 34px rgba(255,60,60,.95);border-radius:22px 34px 20px 36px}}
   @keyframes shake{25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}`;
+  completer(hass) {
+    if (this.config.entities?.length) return;
+    const entities = Object.keys(hass.states).filter((id) => id.startsWith("siren.")).sort();
+    if (!entities.length) return tr("Aucune sirène dans la maison pour l’instant.");
+    this.config = { ...this.config, entities };
+  }
 
   watched() {
     return this.config.entities;
@@ -1342,6 +1377,7 @@ class GaletsListe extends Galet {
   .faits{margin-top:6px}
   @keyframes float{50%{border-radius:16px 28px 18px 26px}}
   @keyframes bye{40%{transform:scale(1.2)}to{transform:scale(0) translateY(24px);opacity:0}}`;
+  completer(hass) { return this.prendre(hass, "todo", tr("Aucune liste dans la maison pour l’instant.")); }
 
   watched() {
     return [];

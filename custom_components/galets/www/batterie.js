@@ -1,7 +1,9 @@
 /* Galets : batterie d'un appareil, avec icône animée pendant la charge. Aucune dépendance. */
 import { tr } from "./langue.js";
+import { vide } from "./vide.js";
 (() => {
   const CSS = `
+    [hidden]{display:none!important}
     ha-card{display:flex;align-items:center;gap:14px;padding:12px 18px;border-radius:28px 14px;cursor:pointer}
     svg{width:64px;height:34px;flex:none;overflow:visible}
     .coque{fill:none;stroke:var(--primary-text-color);stroke-width:2.5;opacity:.75}
@@ -21,12 +23,20 @@ import { tr } from "./langue.js";
     @media (prefers-reduced-motion:reduce){*{animation:none!important}}`;
   const ETATS = { charging: tr("En charge"), discharging: tr("Sur batterie"), full: tr("Chargée, branchée"), not_charging: tr("Branchée, sans charger") };
 
+  /* sans réglage : la batterie d'une tablette ou d'un téléphone (avec son état de charge) en priorité */
+  const trouver = (hass) => {
+    const toutes = Object.keys(hass.states).filter((id) => id.startsWith("sensor.") && hass.states[id].attributes.device_class === "battery").sort();
+    const etatDe = (id) => [id.replace(/_level$/, "_state"), id + "_state"].find((e) => e !== id && hass.states[e]);
+    const niveau = toutes.find(etatDe) ?? toutes[0];
+    return niveau ? { niveau, etat: etatDe(niveau) } : {};
+  };
+
   class GaletsBatterie extends HTMLElement {
-    static getStubConfig() { return { niveau: "", etat: "", name: tr("Tablette") }; }
+    static getStubConfig() { return {}; }
     static getConfigForm() {
       return {
         schema: [
-          { name: "niveau", required: true, selector: { entity: { domain: "sensor", device_class: "battery" } } },
+          { name: "niveau", selector: { entity: { domain: "sensor", device_class: "battery" } } },
           { name: "etat", selector: { entity: { domain: ["sensor", "binary_sensor"] } } },
           { name: "name", selector: { text: {} } },
         ],
@@ -34,8 +44,8 @@ import { tr } from "./langue.js";
       };
     }
     setConfig(config) {
-      if (!config.niveau) throw new Error(tr("Indiquer « niveau »"));
       this.config = config;
+      this._trouve = null;
       const r = this.shadowRoot || this.attachShadow({ mode: "open" });
       r.innerHTML = `<style>${CSS}</style><ha-card>
         <svg viewBox="0 0 62 34" aria-hidden="true"><defs><clipPath id="c"><rect class="clip" x="5" y="5" width="48" height="24" rx="5"/></clipPath></defs>
@@ -47,11 +57,18 @@ import { tr } from "./langue.js";
       r.querySelector(".n").textContent = config.name || tr("Batterie");
       (window.galetsSurfaces ??= new Set()).add(this); // effets de saison (neige…)
       r.querySelector("ha-card").addEventListener("click", () =>
-        this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: this.config.niveau } })));
+        this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: this._trouve?.niveau } })));
     }
     set hass(hass) {
-      const r = this.shadowRoot, n = Number(hass.states[this.config.niveau]?.state), ok = !Number.isNaN(n);
-      const s = hass.states[this.config.etat]?.state;
+      const r = this.shadowRoot;
+      if (!this._trouve?.niveau) this._trouve = this.config.niveau ? { niveau: this.config.niveau, etat: this.config.etat } : trouver(hass);
+      const { niveau, etat } = this._trouve;
+      r.querySelector("ha-card:not(.galets-vide)").hidden = !niveau;
+      vide(this, niveau ? "" : tr("Aucune batterie dans la maison pour l’instant."));
+      if (!niveau) return;
+      if (!this.config.name) r.querySelector(".n").textContent = hass.states[niveau]?.attributes.friendly_name ?? tr("Batterie");
+      const n = Number(hass.states[niveau]?.state), ok = !Number.isNaN(n);
+      const s = hass.states[etat]?.state;
       const charge = s === "charging" || s === "on";
       const faible = ok && n <= 20 && !charge;
       const carte = r.querySelector("ha-card");

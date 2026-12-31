@@ -279,7 +279,7 @@ import { tr, LIEU } from "./langue.js";
       return Object.keys(hass.states)
         .filter((id) => id.startsWith("person.") && !this.config.exclure.includes(id))
         .sort()
-        .map((id, i) => tuile(id, hass.states[id].attributes.friendly_name.split(" ")[0], null, couleurs[i % couleurs.length]));
+        .map((id, i) => tuile(id, String(hass.states[id].attributes.friendly_name ?? id.split(".")[1]).split(" ")[0], null, couleurs[i % couleurs.length]));
     }
   }
 

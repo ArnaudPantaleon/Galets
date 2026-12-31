@@ -1,5 +1,6 @@
 /* Galets : grande fenêtre quand on sonne (image en direct, haut-parleur, micro). Carte invisible à poser sur une page. */
 import { tr, FR, LANGUE } from "./langue.js";
+import { vide } from "./vide.js";
 (() => {
   const CSS = `
     :host{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:rgba(10,6,12,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-family:var(--paper-font-body1_-_font-family,system-ui);color:var(--primary-text-color,#fff)}
@@ -68,13 +69,23 @@ import { tr, FR, LANGUE } from "./langue.js";
     return voix.find((v) => choisirLangue([v.lang.replace("_", "-")], langue));
   };
 
+  /* sans réglage, seuls des noms qui désignent clairement une sonnette sont retenus : pas de fenêtre au hasard */
+  const SONNE = /(_ding$|doorbell|sonnette|visitor|visiteur|sonnerie)/;
+  const trouver = (hass, config) => {
+    const ids = Object.keys(hass.states).sort(), appareil = (id) => hass.entities?.[id]?.device_id;
+    const declencheur = config.declencheur || ids.find((id) => id.startsWith("binary_sensor.") && SONNE.test(id));
+    const camera = config.camera || (declencheur && ids.find((id) => id.startsWith("camera.") && appareil(id) && appareil(id) === appareil(declencheur)))
+      || ids.find((id) => id.startsWith("camera.") && /(doorbell|sonnette|door|porte|entree)/.test(id));
+    return declencheur && camera ? { declencheur, camera } : null;
+  };
+
   class GaletsSonnette extends HTMLElement {
-    static getStubConfig() { return { declencheur: "", camera: "", name: tr("On sonne à la porte"), volume: 100, annonce: true }; }
+    static getStubConfig() { return { name: tr("On sonne à la porte"), volume: 100, annonce: true }; }
     static getConfigForm() {
       return {
         schema: [
-          { name: "declencheur", required: true, selector: { entity: { domain: ["input_boolean", "binary_sensor"] } } },
-          { name: "camera", required: true, selector: { entity: { domain: "camera" } } },
+          { name: "declencheur", selector: { entity: { domain: ["input_boolean", "binary_sensor"] } } },
+          { name: "camera", selector: { entity: { domain: "camera" } } },
           { name: "name", selector: { text: {} } },
           { name: "volume", selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } },
           { name: "annonce", selector: { boolean: {} } },
@@ -91,7 +102,6 @@ import { tr, FR, LANGUE } from "./langue.js";
       this.attachShadow({ mode: "open" });
     }
     setConfig(config) {
-      if (!config.declencheur || !config.camera) throw new Error(tr("Indiquer « declencheur » et « camera »"));
       this.config = config;
       this.visibilite();
     }
@@ -106,6 +116,13 @@ import { tr, FR, LANGUE } from "./langue.js";
     getCardSize() { return 0; }
     set hass(hass) {
       this._hass = hass;
+      if (!this.config.declencheur || !this.config.camera) {
+        const trouve = trouver(hass, this.config);
+        if (trouve) this.config = { ...this.config, ...trouve };
+        /* la carte est invisible : le message ne se voit qu'en mode édition */
+        vide(this, trouve || !this._preview ? "" : tr("Aucune sonnette reconnue : choisis la caméra et le déclencheur dans les réglages."));
+        if (!trouve) return;
+      }
       const s = hass.states[this.config.declencheur];
       if (!s || this._preview) return;
       if (s.state === "on") {

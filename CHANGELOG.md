@@ -3,6 +3,7 @@
 ## 0.6.6
 
 - The kitchen timer card works without setup: it uses the first timer of the home, or creates one by itself.
+- Every card now works without settings: it picks the matching device of the home, and says so plainly when there is none, instead of showing an error.
 
 ## 0.6.5
 
