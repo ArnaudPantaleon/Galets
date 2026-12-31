@@ -2,7 +2,7 @@
 
 ## 0.6.6
 
-- The kitchen timer card works without setup: it uses the first timer of the home, or offers to create one.
+- The kitchen timer card works without setup: it uses the first timer of the home, or creates one by itself.
 
 ## 0.6.5
 

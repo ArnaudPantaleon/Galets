@@ -229,6 +229,7 @@ import { tr, LIEU } from "./langue.js";
   @keyframes apparait{from{opacity:0}}@keyframes surgit{from{transform:scale(.6);opacity:0}}
   @media (prefers-reduced-motion:reduce){.voile,.boite{animation:none}}`;
 
+  let creation = null; /* plusieurs cartes, un seul minuteur créé */
   /* les cartes en train de sonner, pour les faire taire toutes d'un coup */
   const SONNENT = (window.galetsSonnent ??= new Set());
 
@@ -255,31 +256,41 @@ import { tr, LIEU } from "./langue.js";
       if (!this.cadre) this.construire();
       this.dessiner();
     }
-    /* aucun minuteur dans la maison : un bouton le crée, sans passer par les réglages */
+    /* aucun minuteur dans la maison : la carte le crée elle-même, sans passer par les réglages */
     proposer() {
       if (this.vide) return;
       const root = this.shadowRoot || this.attachShadow({ mode: "open" });
       const carte = el("ha-card"), texte = el("p"), admin = this._hass.user?.is_admin;
-      texte.textContent = admin ? tr("Il n’y a pas encore de minuteur dans la maison.") : tr("Un administrateur doit d’abord créer un minuteur depuis cette carte.");
       texte.setAttribute("role", "status");
-      const bouton = el("button", "fort", tr("Créer le minuteur"));
-      bouton.hidden = !admin;
-      bouton.onclick = async () => {
-        bouton.disabled = true;
+      const bouton = el("button", "fort", tr("Réessayer"));
+      bouton.hidden = true;
+      const creer = async () => {
+        bouton.hidden = true;
+        texte.textContent = tr("Préparation du minuteur…");
         try {
-          /* « restore » : un minuteur en cours survit à un redémarrage */
-          await this._hass.callWS({ type: "timer/create", name: this.config.name || tr("Minuteur"), duration: "00:05:00", restore: true });
-          texte.textContent = tr("Minuteur créé, la carte s’affiche…");
+          await (creation ??= this.creer());
         } catch (e) {
+          creation = null;
           console.warn("Galets", e);
           texte.textContent = tr("Le minuteur n’a pas pu être créé.");
-          bouton.disabled = false;
+          bouton.hidden = false;
         }
       };
+      bouton.onclick = creer;
       carte.append(texte, bouton);
       this.vide = el("div");
-      this.vide.append(el("style", "", "ha-card{padding:18px;display:grid;gap:12px;justify-items:start}p{margin:0;font-size:14px}button{min-height:46px;padding:0 18px;border:0;border-radius:24px 14px 22px 16px;font:inherit;font-weight:700;cursor:pointer;color:var(--text-primary-color,#fff);background:var(--primary-color,#0097b2)}"), carte);
+      this.vide.append(el("style", "", "ha-card{padding:18px;display:grid;gap:12px;justify-items:start}p{margin:0;font-size:14px}button{min-height:46px;padding:0 18px;border:0;border-radius:24px 14px 22px 16px;font:inherit;font-weight:700;cursor:pointer;color:var(--text-primary-color,#fff);background:var(--primary-color,#0097b2)}[hidden]{display:none}"), carte);
       root.append(this.vide);
+      /* Home Assistant réserve la création aux administrateurs */
+      if (admin) creer();
+      else texte.textContent = tr("Le minuteur sera prêt dès qu’un administrateur aura ouvert cette carte.");
+    }
+    async creer() {
+      /* jamais deux : on demande d'abord à Home Assistant ce qui existe */
+      const existants = await this._hass.callWS({ type: "timer/list" });
+      if (existants.length) return;
+      /* « restore » : un minuteur en cours survit à un redémarrage */
+      await this._hass.callWS({ type: "timer/create", name: this.config.name || tr("Minuteur"), duration: "00:05:00", restore: true });
     }
     oeuf() {
       const v = this.config.oeuf ? this._hass.states[this.config.oeuf]?.state : (this.local === undefined ? this.garde() : this.local);
