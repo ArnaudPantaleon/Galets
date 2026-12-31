@@ -484,9 +484,10 @@ const EN = {
   "Effets de saison": "Seasonal effects",
   "Seuil des piles": "Battery threshold",
   "Interrupteurs": "Switches",
-  "Pièces extérieures (terrasse, jardin…)": "Outdoor areas (terrace, garden…)",
-  "Ajouter un garage (sans pièce dans Home Assistant)": "Add a garage (without an area in Home Assistant)",
-  "Capteur ou commande de la porte de garage": "Garage door sensor or control",
+  "Terrasses, balcons": "Terraces, balconies",
+  "Jardins, cours": "Gardens, yards",
+  "Garages à part (sans pièce dans Home Assistant)": "Separate garages (without an area in Home Assistant)",
+  "Portes de garage (capteurs ou commandes)": "Garage doors (sensors or controls)",
   "Ordinateurs du bureau": "Desk computers",
   "Galets a été mis à jour : rechargez la page.": "Galets has been updated: reload the page.",
   "Recharger": "Reload"

@@ -8,10 +8,11 @@ import { vague, LECTEUR } from "./galets.js";
   const charger = () => (meta ??= fetch(new URL("meta.json", BASE)).then((r) => r.json()).catch((e) => { meta = undefined; throw e; }));
 
   /* le décor d'une pièce se devine à son nom ; « types » dans la configuration a le dernier mot */
-  const DECORS = [["exterieur", /terrasse|jardin|balcon|exterieur|outdoor|patio|piscine|garden|veranda|porche|allee|\b(cour|yard)\b/], ["enfant", /enfant|kid|bebe|nursery/], ["chambre", /chambre|bedroom|parent/], ["mezzanine", /mezzanine/], ["salon", /salon|sejour|living|lounge/], ["cuisine", /cuisine|kitchen/],
+  const DECORS = [["jardin", /jardin|garden|pelouse|potager|verger|lawn|\b(cour|yard)\b/], ["exterieur", /terrasse|balcon|exterieur|outdoor|patio|piscine|veranda|porche|allee/], ["enfant", /enfant|kid|bebe|nursery/], ["chambre", /chambre|bedroom|parent/], ["mezzanine", /mezzanine/], ["salon", /salon|sejour|living|lounge/], ["cuisine", /cuisine|kitchen/],
     ["bain", /sdb|bain|douche|bath|toilet|wc/], ["garage", /garage|carport/], ["buanderie", /buanderie|laundry|cellier/], ["technique", /technique|cave|chaufferie|sous.?sol|maison|utility/],
     ["atelier", /atelier|bureau|office|travaux|workshop/]];
-  const RANG = ["exterieur", "garage", "technique", "buanderie", "atelier", "cuisine", "grenier", "salon", "bain", "enfant", "chambre", "mezzanine"];
+  const RANG = ["jardin", "exterieur", "garage", "technique", "buanderie", "atelier", "cuisine", "grenier", "salon", "bain", "enfant", "chambre", "mezzanine"];
+  const DEHORS = ["jardin", "exterieur"], aPart = (type) => type === "garage" || DEHORS.includes(type);
   const decor = (zone, nom) => { const t = `${zone} ${nom}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return DECORS.find(([, r]) => r.test(t))?.[0] ?? "grenier"; };
   /* ces interrupteurs commandent autre chose qu’une lampe : toujours confirmer */
   const SENSIBLE = /sirene|siren|alarm|portail|porte|garage|gate|door|serrure|lock|gache|congel|freezer|frigo|fridge|box|router|serveur|server|nas\b|pompe|pump|chaudiere|boiler|chauffe/;
@@ -77,12 +78,13 @@ import { vague, LECTEUR } from "./galets.js";
     const exclure = config.exclure ?? [], zones = new Map();
     for (const [zone, a] of Object.entries(hass.areas ?? {})) {
       if (exclure.includes(zone)) continue;
-      zones.set(zone, { zone, nom: a.name, niveau: hass.floors?.[a.floor_id]?.level ?? 0, type: config.types?.[zone] ?? (config.exterieur?.includes(zone) ? "exterieur" : decor(zone, a.name)),
+      zones.set(zone, { zone, nom: a.name, niveau: hass.floors?.[a.floor_id]?.level ?? 0, type: config.types?.[zone] ?? (config.exterieur?.includes(zone) ? "exterieur" : config.jardin?.includes(zone) ? "jardin" : decor(zone, a.name)),
         lumieres: [], prises: [], interrupteurs: [], sensibles: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], temperature: null });
     }
-    /* un garage sans pièce dans Home Assistant (bâtiment à part) : option « garage » */
-    if (config.garage && ![...zones.values()].some((p) => p.type === "garage"))
-      zones.set("galets_garage", { zone: "galets_garage", nom: "Garage", niveau: 0, type: "garage", lumieres: [], prises: [], interrupteurs: [], sensibles: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], temperature: null });
+    /* garages sans pièce dans Home Assistant (bâtiments à part) : option « garage », vrai ou un nombre */
+    const voulus = Math.min(3, config.garage === true ? 1 : Number(config.garage) || 0);
+    for (let k = [...zones.values()].filter((p) => p.type === "garage").length; k < voulus; k++)
+      zones.set(`galets_garage${k}`, { zone: `galets_garage${k}`, nom: k ? `Garage ${k + 1}` : "Garage", niveau: 0, type: "garage", lumieres: [], prises: [], interrupteurs: [], sensibles: [], chauffages: [], volets: [], fenetres: [], teles: [], lavage: [], portes: [], pcs: [], temperature: null });
     for (const [id, e] of Object.entries(hass.entities ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
       const piece = zones.get(e.area_id ?? hass.devices?.[e.device_id]?.area_id), s = hass.states[id];
       if (!piece || !s || e.hidden || e.entity_category) continue;
@@ -104,11 +106,16 @@ import { vague, LECTEUR } from "./galets.js";
     }
     const pieces = [...zones.values()];
     /* dehors, ou sans lampe connectée, un interrupteur ordinaire est celui de la lumière */
-    for (const p of pieces) p.eclairage = p.type === "exterieur" || !p.lumieres.length ? [...p.lumieres, ...p.interrupteurs.filter((id) => !p.sensibles.includes(id))] : p.lumieres;
-    const garage = pieces.find((p) => p.type === "garage"), bureau = pieces.find((p) => p.type === "mezzanine") ?? pieces.find((p) => p.type === "atelier");
-    if (garage) garage.portes = typeof config.porte_garage === "string" ? [config.porte_garage] : Object.keys(hass.states).filter((id) => /^(cover|binary_sensor)\./.test(id) && /^garage(_door)?$/.test(hass.states[id].attributes.device_class ?? "")).sort().slice(0, 1);
+    for (const p of pieces) p.eclairage = DEHORS.includes(p.type) || !p.lumieres.length ? [...p.lumieres, ...p.interrupteurs.filter((id) => !p.sensibles.includes(id))] : p.lumieres;
+    const garages = pieces.filter((p) => p.type === "garage").sort((a, b) => a.nom.localeCompare(b.nom)), bureau = pieces.find((p) => p.type === "mezzanine") ?? pieces.find((p) => p.type === "atelier");
+    /* chaque garage reçoit sa porte : celle rangée dans sa pièce, sinon dans l'ordre */
+    const portes = config.porte_garage ? [config.porte_garage].flat() : Object.keys(hass.states).filter((id) => /^(cover|binary_sensor)\./.test(id) && /^garage(_door)?$/.test(hass.states[id].attributes.device_class ?? "")).sort();
+    const zoneDe = (id) => hass.entities?.[id]?.area_id ?? hass.devices?.[hass.entities?.[id]?.device_id]?.area_id;
+    for (const g of garages) g.portes = portes.filter((id) => zoneDe(id) === g.zone).slice(0, 1);
+    const libres = portes.filter((id) => !garages.some((g) => g.portes.includes(id)));
+    for (const g of garages) if (!g.portes.length && libres.length) g.portes = [libres.shift()];
     if (bureau) bureau.pcs = config.pc ? [config.pc].flat() : Object.keys(hass.states).filter((id) => /^(media_player|device_tracker)\.(pc|.*_pc|9070xt|desktop.*)$/.test(id));
-    return pieces.sort((a, b) => a.niveau - b.niveau || RANG.indexOf(a.type) - RANG.indexOf(b.type) || a.nom.localeCompare(b.nom)).slice(0, 12);
+    return pieces.sort((a, b) => a.niveau - b.niveau || RANG.indexOf(a.type) - RANG.indexOf(b.type) || a.nom.localeCompare(b.nom)).slice(0, 16);
   };
   const lireVelux = (hass, config) => (config.velux ?? Object.keys(hass.states).filter((id) => {
     const s = hass.states[id], nom = `${id} ${s.attributes.friendly_name ?? ""}`.toLowerCase();
@@ -156,7 +163,10 @@ import { vague, LECTEUR } from "./galets.js";
       /* hors de l'écran, tout s'arrête : la tablette reste fluide */
       this._oeil ??= new IntersectionObserver(([e]) => this.shadowRoot?.querySelector("ha-card")?.classList.toggle("dort", !e.isIntersecting));
       this._oeil.observe(this);
-      this._taille ??= new ResizeObserver(() => { if (this._boite && this._tuiles.length) this.bulles(); });
+      this._taille ??= new ResizeObserver(() => {
+        if (!this._boite || !this._tuiles.length) return;
+        if (this.enLarge() !== this._large) { this._structure = null; this.hass = this._hass; } else this.bulles();
+      });
       this._taille.observe(this.shadowRoot.querySelector("#cadre"));
       if (this._hass && this.config) this.hass = this._hass;
     }
@@ -192,12 +202,14 @@ import { vague, LECTEUR } from "./galets.js";
       /* on ne touche à rien tant qu'aucun appareil de la maison n'a changé */
       const cle = JSON.stringify([this._pieces.map((p) => lireEtat(hass, p)), this._velux.map((id) => ouvertVelux(hass.states[id])), this.dehors(), this.puissance(), hass.states[this._energie]?.state,
         this._pieces.flatMap((p) => [...p.lumieres, ...p.prises, ...p.interrupteurs].map((id) => hass.states[id]?.state))]);
-      const structure = saisonDe(new Date().getMonth());
-      if (structure !== this._structure) { this._structure = structure; this._cle = cle; this.construire(structure); this.appliquer(); return; }
+      const saison = saisonDe(new Date().getMonth()), structure = `${saison}${this.enLarge()}`;
+      if (structure !== this._structure) { this._structure = structure; this._cle = cle; this.construire(saison); this.appliquer(); return; }
       if (cle === this._cle) return;
       this._cle = cle;
       this.appliquer();
     }
+    /* tablette et grand écran : format large, annexes de part et d’autre ; téléphone : annexes en dessous */
+    enLarge() { const l = this.shadowRoot.querySelector("#cadre")?.clientWidth; return !l || l >= 600; }
     dehors() { return nombre(this._hass.states[this._meteo]?.attributes.temperature); }
     puissance() {
       const v = this._puissances.map((id) => { const s = this._hass.states[id], n = nombre(s?.state); return n === undefined ? undefined : s.attributes.unit_of_measurement === "kW" ? n * 1000 : n; }).filter((n) => n !== undefined);
@@ -220,28 +232,20 @@ import { vague, LECTEUR } from "./galets.js";
       root.querySelector("dialog").close();
       this._saison = saison;
       this._tuiles = [];
-      const liste = [...this._pieces], n = liste.length, cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4, etages = Math.ceil(n / cols), hiver = saison === "hiver", suf = hiver ? "" : "s";
-      while (liste.length < cols * etages) liste.push(null);
+      const liste = this._pieces.filter((p) => !aPart(p.type)).slice(0, 12), n = liste.length, cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4, etages = Math.ceil(n / cols), hiver = saison === "hiver", suf = hiver ? "" : "s";
+      while (liste.length < Math.max(1, cols * etages)) liste.push(null);
+      const large = this._large = this.enLarge(), rangs = Math.max(1, etages);
       let box = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
       const occupe = (k, dx, dy) => { const i = M.img[k]; box = { x0: Math.min(box.x0, i.x + dx), x1: Math.max(box.x1, i.x + i.w + dx), y0: Math.min(box.y0, i.y + dy), y1: Math.max(box.y1, i.y + i.h + dy) }; };
       this.image(`sol${cols}_${saison}`, scene); occupe(`sol${cols}_${saison}`, 0, 0);
-      for (let f = 0; f < etages; f++) for (let c = cols - 1; c >= 0; c--) {
+      for (let f = 0; f < rangs; f++) for (let c = cols - 1; c >= 0; c--) {
         const rang = f * cols + c, piece = liste[rang], type = piece?.type ?? "grenier", [dx, dy] = this.dep((c - (cols - 1) / 2) * 3.6, 0, f * 2.68);
-        const g = el("g", { id: `p${rang}` }, el("g", { transform: `translate(${dx} ${dy})` }, scene));
-        if (anime) {
-          g.setAttribute("class", "tombe");
-          g.style.animationDelay = `${0.2 + rang * 0.18}s`;
-          g.onanimationend = (ev) => { if (ev.target === g) { g.removeAttribute("class"); g.removeAttribute("style"); } };
-        }
-        this.image(type, g);
-        const t = { piece, type, g, rang, dx, dy, vu: { c: [...GRIS], n: 1, h: 0, f: 0, v: 0, p: 0 } };
-        t.off = this.image(`${type}_off`, g, { class: "fondu" });
-        this.decorer(t);
+        const g = this.groupe(scene, rang, dx, dy, anime);
+        this.tuile(piece, type, type, g, rang, dx, dy);
         occupe(type, dx, dy);
-        this._tuiles.push(t);
       }
       /* toit, Velux, cheminée */
-      const nom = `toit${cols}${suf}`, [tx, ty] = this.dep(0, 0, (etages - 1) * 2.68 + 2.5);
+      const nom = `toit${cols}${suf}`, [tx, ty] = this.dep(0, 0, (rangs - 1) * 2.68 + 2.5);
       const tg = el("g", {}, el("g", { transform: `translate(${tx} ${ty})` }, scene));
       if (anime) { tg.setAttribute("class", "tombe"); tg.style.animationDelay = `${0.4 + cols * etages * 0.18}s`; }
       this.image(nom, tg);
@@ -252,8 +256,14 @@ import { vague, LECTEUR } from "./galets.js";
         for (let i = 0; i < 5; i++) el("circle", { class: "fumee", cx: fx, cy: fy, r: 13, style: `animation-delay:-${i}s;opacity:0` }, fum);
       }
       occupe(nom, tx, ty);
+      this.annexes(scene, cols, large, saison, suf, anime, occupe);
+      /* format 16/9 sur grand écran : on élargit le ciel, rien n'est rogné */
+      let w = box.x1 - box.x0, h = box.y1 - box.y0;
+      if (large) {
+        if (w / h < 16 / 9) { const plus = (h * 16) / 9 - w; box.x0 -= plus / 2; box.x1 += plus / 2; w += plus; }
+        else { const plus = (w * 9) / 16 - h; box.y0 -= plus; h += plus; }
+      }
       this._boite = { ...box, tx, ty, nom };
-      const w = box.x1 - box.x0, h = box.y1 - box.y0;
       root.querySelector("#vue").setAttribute("viewBox", `${box.x0} ${box.y0} ${w} ${h}`);
       root.querySelector("#cadre").style.setProperty("--forme", `${w}/${h}`);
       root.querySelector("#cadre").style.background = SAISONS[saison];
@@ -262,6 +272,50 @@ import { vague, LECTEUR } from "./galets.js";
       clearTimeout(this._reveil);
       this._eveil = !anime;
       if (anime) this._reveil = setTimeout(() => { this._eveil = true; this.appliquer(); }, 1100 + this._tuiles.length * 180);
+    }
+    groupe(scene, rang, dx, dy, anime) {
+      const g = el("g", { id: `p${rang}` }, el("g", { transform: `translate(${dx} ${dy})` }, scene));
+      if (anime) {
+        g.setAttribute("class", "tombe");
+        g.style.animationDelay = `${0.2 + rang * 0.18}s`;
+        g.onanimationend = (ev) => { if (ev.target === g) { g.removeAttribute("class"); g.removeAttribute("style"); } };
+      }
+      return g;
+    }
+    tuile(piece, type, img, g, rang, dx, dy) {
+      this.image(img, g);
+      const t = { piece, type, img, g, rang, dx, dy, vu: { c: [...GRIS], n: 1, h: 0, f: 0, v: 0, p: 0 } };
+      t.off = this.image(`${img}_off`, g, { class: "fondu" });
+      this.decorer(t);
+      this._tuiles.push(t);
+      return t;
+    }
+    /* jardin, terrasse et garages : chacun sur sa parcelle, à côté de la maison */
+    annexes(scene, cols, large, saison, suf, anime, occupe) {
+      const toutes = this._pieces.filter((p) => aPart(p.type)), dehors = toutes.filter((p) => DEHORS.includes(p.type)).slice(0, 3), garages = toutes.filter((p) => p.type === "garage").slice(0, 3);
+      const places = [], bord = cols * 1.8 + 2.35, PAS = 4.1;
+      if (large) {
+        garages.forEach((p, k) => places.push([p, bord + k * PAS, 0, k]));
+        dehors.forEach((p, k) => places.push([p, -(bord + (dehors.length - 1 - k) * PAS), 0, k]));
+      } else [...dehors, ...garages].forEach((p, k, l) => {
+        const r = Math.floor(k / 2), ici = Math.min(2, l.length - r * 2);
+        places.push([p, (k % 2 - (ici - 1) / 2) * PAS, -4.3 - r * 4.4, garages.indexOf(p)]);
+      });
+      /* de droite à gauche : les blocs de gauche passent devant */
+      places.sort((a, b) => b[2] - a[2] || b[1] - a[1]).forEach(([p, x, z, k]) => {
+        const rang = this._tuiles.length, [dx, dy] = this.dep(x, 0, z), sol = `parcelle_${p.type === "jardin" ? "arbre_" : ""}${saison}`;
+        const g = this.groupe(scene, rang, dx, dy, anime);
+        this.image(sol, g);
+        occupe(sol, dx, dy);
+        const img = p.type === "garage" && k % 2 ? "garage2" : p.type, t = this.tuile(p, p.type, img, g, rang, dx, dy);
+        t.cadrage = this._M.img[sol];
+        occupe(img, dx, dy);
+        if (p.type !== "garage") return;
+        const nom = `toitg${suf}`, [tx, ty] = this.dep(x, 0, z + 2.5), tg = el("g", { style: "pointer-events:none" }, el("g", { transform: `translate(${tx} ${ty})` }, scene));
+        if (anime) { tg.setAttribute("class", "tombe"); tg.style.animationDelay = `${0.4 + rang * 0.18}s`; }
+        this.image(nom, tg);
+        occupe(nom, tx, ty);
+      });
     }
     tomber(saison) {
       const g = this.shadowRoot.querySelector("#grains"), R = Math.random;
@@ -277,12 +331,12 @@ import { vague, LECTEUR } from "./galets.js";
     }
     /* le décor animé, identique pour deux pièces du même type */
     decorer(t) {
-      const M = this._M, base = M.img[t.type], p = base.pts || {}, piece = t.piece, i = t.rang, defs = this.shadowRoot.querySelector("#defs");
+      const M = this._M, base = M.img[t.img], p = base.pts || {}, piece = t.piece, i = t.rang, defs = this.shadowRoot.querySelector("#defs");
       const g = el("g", { transform: `translate(${base.x} ${base.y})` }, t.g);
       const filtre = el("filter", { id: `f${i}`, "color-interpolation-filters": "sRGB" }, defs);
       t.flood = el("feFlood", { "flood-color": "#000" }, filtre);
       el("feComposite", { operator: "in", in2: "SourceAlpha" }, filtre);
-      t.voile = el("image", { href: new URL(`${t.type}.webp`, BASE).href, width: base.w, height: base.h, filter: `url(#f${i})`, style: "mix-blend-mode:soft-light;pointer-events:none", opacity: 0 }, g);
+      t.voile = el("image", { href: new URL(`${t.img}.webp`, BASE).href, width: base.w, height: base.h, filter: `url(#f${i})`, style: "mix-blend-mode:soft-light;pointer-events:none", opacity: 0 }, g);
       if (p.rad && piece?.chauffages.length) {
         const xs = p.rad.flat().map((q) => q[0]), ys = p.rad.flat().map((q) => q[1]), b = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
         const lg = el("linearGradient", { id: `r${i}`, gradientUnits: "userSpaceOnUse", x1: 0, y1: b.y1, x2: 0, y2: b.y0 }, defs), s = [0, 1, 2, 3].map(() => el("stop", {}, lg));
@@ -353,8 +407,11 @@ import { vague, LECTEUR } from "./galets.js";
     murer(t) {
       const piece = t.piece;
       const mur = el("g", { opacity: 0.4, style: "pointer-events:none" }, t.g);
-      this.image(`${t.type}_mur`, mur);
-      t.murOff = this.image(`${t.type}_mur_off`, mur, { class: "fondu" });
+      /* dehors, pas de mur */
+      if (this._M.img[`${t.img}_mur`]) {
+        this.image(`${t.img}_mur`, mur);
+        t.murOff = this.image(`${t.img}_mur_off`, mur, { class: "fondu" });
+      }
       if (piece) {
         const a = el("polygon", { class: "cible", tabindex: 0, role: "button", "aria-label": piece.nom, points: pts([this.dep(-1.75, 0, 0.05), this.dep(1.75, 0, 0.05), this.dep(1.75, 0, 2.6), this.dep(-1.75, 0, 2.6)]) }, t.g);
         a.onclick = () => this.ouvrir(t);
@@ -369,9 +426,9 @@ import { vague, LECTEUR } from "./galets.js";
         const s = t.piece ? lireEtat(hass, t.piece) : null, eveil = this._eveil;
         t.etat = s;
         /* sans lumière connectée, la pièce suit le jour et la nuit */
-        const ombre = !eveil ? 1 : !s ? (nuit ? 0.7 : 0.15) : s.aLumiere && (t.type !== "exterieur" || s.lumiere || nuit) ? (s.lumiere ? 0.75 * (1 - s.intensite) : nuit ? 1 : 0.7) : nuit ? 0.6 : 0.1;
+        const ombre = !eveil ? 1 : !s ? (nuit ? 0.7 : 0.15) : s.aLumiere && (!DEHORS.includes(t.type) || s.lumiere || nuit) ? (s.lumiere ? 0.75 * (1 - s.intensite) : nuit ? 1 : 0.7) : nuit ? 0.6 : 0.1;
         t.off.setAttribute("opacity", ombre);
-        t.murOff.setAttribute("opacity", ombre);
+        t.murOff?.setAttribute("opacity", ombre);
         t.voile.setAttribute("opacity", eveil && s?.couleur ? 0.5 * s.intensite : 0);
         if (s?.couleur) t.flood.setAttribute("flood-color", s.couleur);
         if (t.tv) t.tv.style.opacity = eveil && s?.tele ? 1 : 0;
@@ -484,7 +541,7 @@ import { vague, LECTEUR } from "./galets.js";
     /* ---------- la pièce en grand ---------- */
     ouvrir(t) {
       if (!this._eveil) return;
-      const dialogue = this.shadowRoot.querySelector("dialog"), base = this._M.img[t.type];
+      const dialogue = this.shadowRoot.querySelector("dialog"), base = t.cadrage ?? this._M.img[t.img];
       this._vue = t;
       dialogue.textContent = "";
       const grand = el("svg", { id: "grand", viewBox: `${base.x} ${base.y} ${base.w} ${base.h}` }, dialogue);
