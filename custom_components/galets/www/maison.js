@@ -8,10 +8,10 @@ import { vague, LECTEUR } from "./galets.js";
   const charger = () => (meta ??= fetch(new URL("meta.json", BASE)).then((r) => r.json()).catch((e) => { meta = undefined; throw e; }));
 
   /* le décor d'une pièce se devine à son nom ; « types » dans la configuration a le dernier mot */
-  const DECORS = [["allee", /allee|driveway|parvis/], ["jardin", /jardin|garden|pelouse|potager|verger|lawn|\b(cour|yard)\b/], ["exterieur", /terrasse|balcon|exterieur|outdoor|patio|piscine|veranda|porche/], ["enfant", /enfant|kid|bebe|nursery/], ["chambre", /chambre|bedroom|parent/], ["mezzanine", /mezzanine/], ["salon", /salon|sejour|living|lounge/], ["cuisine", /cuisine|kitchen/],
+  const DECORS = [["allee", /allee|driveway|parvis/], ["jardin", /jardin|garden|pelouse|potager|verger|lawn|\b(cour|yard)\b/], ["exterieur", /terrasse|balcon|exterieur|outdoor|patio|piscine|veranda|porche/], ["enfant", /enfant|kid|bebe|nursery/], ["chambre", /chambre|bedroom|parent/], ["entree", /entree|vestibule|\bhall\b|hallway|entrance/], ["mezzanine", /mezzanine/], ["salon", /salon|sejour|living|lounge/], ["cuisine", /cuisine|kitchen/],
     ["bain", /sdb|bain|douche|bath|toilet|wc/], ["garage", /garage|carport/], ["buanderie", /buanderie|laundry|cellier/], ["technique", /technique|cave|chaufferie|sous.?sol|maison|utility/],
     ["atelier", /atelier|bureau|office|travaux|workshop/]];
-  const RANG = ["allee", "jardin", "exterieur", "garage", "technique", "buanderie", "atelier", "cuisine", "grenier", "salon", "bain", "enfant", "chambre", "mezzanine"];
+  const RANG = ["allee", "jardin", "exterieur", "garage", "technique", "buanderie", "atelier", "entree", "cuisine", "grenier", "salon", "bain", "enfant", "chambre", "mezzanine"];
   const DEHORS = ["allee", "jardin", "exterieur"], aPart = (type) => type === "garage" || DEHORS.includes(type);
   const decor = (zone, nom) => { const t = `${zone} ${nom}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return DECORS.find(([, r]) => r.test(t))?.[0] ?? "grenier"; };
   /* ces interrupteurs commandent autre chose qu’une lampe : toujours confirmer */
@@ -22,7 +22,19 @@ import { vague, LECTEUR } from "./galets.js";
   const SAISONS = { hiver: "linear-gradient(#5d6f9e,#c9b7c4)", printemps: "linear-gradient(#6fb0e8,#e7f3df)", ete: "linear-gradient(#3d93e6,#ffe2ad)", automne: "linear-gradient(#7d8fae,#f0c58f)" };
   const saisonDe = (mois) => mois < 2 || mois === 11 ? "hiver" : mois < 5 ? "printemps" : mois < 8 ? "ete" : "automne";
 
+  /* les chiens de l'entrée : leurs deux coussins et leurs coins de jeu (mètres, dans la pièce) */
+  const COUSSINS = [[-1.02, -0.35, 0.12], [0.12, -0.82, 0.12]], JEU = [[-0.82, -0.95, 0], [0.32, -0.2, 0], [-0.3, -0.05, 0], [0.35, -1.05, 0]];
+  const TRANCHE = 45000, hasard = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+  /* la nuit ils dorment ; matin et soir ils jouent souvent ; en journée, surtout la sieste */
+  const activite = (quand) => {
+    const h = new Date(quand).getHours(), r = hasard(Math.floor(quand / TRANCHE));
+    if (h >= 22 || h < 7) return "dort";
+    const vif = (h >= 7 && h < 10) || (h >= 17 && h < 22);
+    return r < (vif ? 0.6 : 0.2) ? "joue" : r < (vif ? 0.85 : 0.4) ? "assis" : "dort";
+  };
+
   const GRIS = [150, 154, 160], TEINTES = [[7, [70, 150, 255]], [12, [150, 200, 255]], [16, [255, 238, 215]], [19, [255, 180, 90]], [22, [255, 125, 50]], [28, [240, 50, 40]]];
+  const reunir = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
   const teinte = (t) => { let i = 1; while (i < TEINTES.length - 1 && t > TEINTES[i][0]) i++; const [a, ca] = TEINTES[i - 1], [b, cb] = TEINTES[i], k = Math.min(1, Math.max(0, (t - a) / (b - a))); return ca.map((v, n) => v + (cb[n] - v) * k); };
 
   const el = (t, a = {}, p) => { const n = document.createElementNS(NS, t); for (const k in a) n.setAttribute(k, a[k]); p?.append(n); return n; };
@@ -58,6 +70,11 @@ import { vague, LECTEUR } from "./galets.js";
     .barre{transform-box:fill-box;transform-origin:bottom;animation:barre 1.8s ease-in-out infinite alternate}@keyframes barre{to{transform:scaleY(2.4)}}
     .linge{animation:tourne .9s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes tourne{to{transform:rotate(360deg)}}
     .dort *{animation-play-state:paused!important}
+    .chien{pointer-events:none;transition:transform 1.5s linear}
+    .souffle{animation:souffle 3.4s ease-in-out infinite alternate}@keyframes souffle{to{transform:scale(1.025,1.06)}}
+    .trot{animation:trot .38s ease-in-out infinite alternate}@keyframes trot{to{transform:translateY(-11px)}}
+    .guette{animation:guette .55s ease-in-out infinite alternate}@keyframes guette{to{transform:translateY(-5px) rotate(-2deg)}}
+    .zzz{animation:monte 3s linear infinite;fill:#fff;font:700 22px Montserrat,system-ui,sans-serif}
     dialog{width:min(980px,96vw);max-height:92vh;overflow:auto;box-sizing:border-box;padding:12px;color:#f2f6f4;background:linear-gradient(155deg,#24332d,#131a17);border:1px solid #ffffff33;border-radius:44px 22px 38px 26px;font-family:Montserrat,system-ui,sans-serif}
     dialog[open]{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(250px,1fr);gap:10px;animation:grandit .5s cubic-bezier(.2,.9,.3,1.1)}
     dialog::backdrop{background:#0b100ecc}
@@ -196,6 +213,8 @@ import { vague, LECTEUR } from "./galets.js";
       this._taille?.disconnect();
       clearTimeout(this._reveil);
       clearTimeout(this._oubli);
+      clearTimeout(this._patte);
+      this._patte = 0;
       cancelAnimationFrame(this._image);
       this._image = 0;
       this.shadowRoot?.querySelector("dialog")?.close();
@@ -344,7 +363,7 @@ import { vague, LECTEUR } from "./galets.js";
         if (seul) { this.image(sol, g); occupe(sol, dx, dy); }
         if (p.type === "garage") p.auto = k % 2 ? "auto2" : "auto";
         const img = p.type, t = this.tuile(p, p.type, img, g, rang, dx, dy);
-        if (seul) t.cadrage = this._M.img[sol];
+        if (seul) t.cadrage = reunir(this._M.img[sol], this._M.img[img]);
         else t.bas = k % 2 === 1;
         occupe(img, dx, dy);
       });
@@ -448,21 +467,66 @@ import { vague, LECTEUR } from "./galets.js";
         const [x, y] = p.compteur;
         t.lcd = el("text", { x, y: y + 3, "text-anchor": "middle", "font-size": 9, "font-weight": 700, fill: "#0d2b1c", "font-family": "monospace" }, g);
       }
+      if (t.type === "entree" && Number(this.config.chiens) > 0) this.installer(t, g);
       if (piece?.cameras.length) this.camera(t, g);
       this.murer(t);
     }
-    /* la caméra de la pièce : au plafond, ou sur un mât dehors */
+    /* la caméra de la pièce : au mur, ou sur un mât dehors */
     camera(t, g) {
-      const dehors = DEHORS.includes(t.type), base = this._M.img[t.img], [a, b] = this.dep(dehors ? 1.5 : 1.3, dehors ? 1.2 : 1.55, dehors ? 1.45 : 2.2), x = a - base.x, y = b - base.y;
+      const dehors = DEHORS.includes(t.type), nom = dehors ? "camera_mat" : "camera", i = this._M.img[nom], base = this._M.img[t.img];
+      const [a, b] = this.dep(dehors ? 1.5 : 1.3, dehors ? 1.2 : 1.55, dehors ? 1.45 : 2.2), x = a - base.x, y = b - base.y;
       const c = el("g", { style: "pointer-events:none" }, g);
-      if (dehors) el("line", { x1: x, y1: y, x2: x, y2: y + 1.45 * this._M.S * 0.97, stroke: "#3c4249", "stroke-width": 7, "stroke-linecap": "round" }, c);
-      const onde = el("circle", { class: "rond", cx: x - 6, cy: y + 8, r: 34, fill: "none", stroke: "#ff8a3d", "stroke-width": 5, display: "none" }, c);
-      el("rect", { x: x - 6, y: y - 22, width: 16, height: 10, rx: 3, fill: "#8b929c" }, c);
-      el("rect", { x: x - 26, y: y - 14, width: 46, height: 30, rx: 13, fill: "#eef0f3", stroke: "#6d737b", "stroke-width": 2.5, transform: `rotate(12 ${x} ${y})` }, c);
-      el("circle", { cx: x - 15, cy: y - 1, r: 11, fill: "#1d232b" }, c);
-      el("circle", { cx: x - 18, cy: y - 4, r: 3.5, fill: "#7fb4ff" }, c);
-      const led = el("circle", { class: "led", cx: x + 10, cy: y + 3, r: 3.5, fill: "#ff4a4a" }, c);
-      t.cam = { onde, led };
+      const onde = el("circle", { class: "rond", cx: x - 6, cy: y + 6, r: 34, fill: "none", stroke: "#ff8a3d", "stroke-width": 5, display: "none" }, c);
+      const image = el("image", { href: new URL(`${nom}.webp`, BASE).href, x: x + i.x, y: y + i.y, width: i.w, height: i.h }, c);
+      const led = el("circle", { class: "led", cx: x + i.x + i.pts.led[0], cy: y + i.y + i.pts.led[1], r: 3, fill: "#ff4a4a" }, c);
+      t.cam = { onde, led, image };
+    }
+    /* un ou deux chiens : un groupe par chien, qui glisse d'un endroit à l'autre */
+    installer(t, g) {
+      const couche = el("g", { style: "pointer-events:none" }, g);
+      t.chiens = { couche, betes: Array.from({ length: Math.min(2, Number(this.config.chiens)) }, (_, k) => {
+        const place = el("g", { class: "chien" }, couche), sens = el("g", {}, place), corps = el("g", { style: "transform-box:fill-box;transform-origin:50% 100%" }, sens);
+        const ombre = el("ellipse", { cx: 0, cy: 0, rx: 72, ry: 13, fill: "#000", opacity: 0.22 }, corps), image = el("image", {}, corps);
+        const zzz = el("text", { class: "zzz", x: 40, y: -75, style: `animation-delay:-${k * 1.4}s` }, place);
+        zzz.textContent = "z z";
+        return { k, place, sens, corps, ombre, image, zzz };
+      }) };
+    }
+    poser(t, b, [X, Y, Z], pose, gauche, anime) {
+      const nom = `chien${b.k + 1}_${pose}`, i = this._M.img[nom], base = this._M.img[t.img], [a, c] = this.dep(X, Y, Z);
+      for (const [k, v] of Object.entries({ href: new URL(`${nom}.webp`, BASE).href, x: i.x, y: i.y, width: i.w, height: i.h })) b.image.setAttribute(k, v);
+      b.place.style.transform = `translate(${a - base.x}px,${c - base.y}px)`;
+      b.sens.setAttribute("transform", gauche ? "scale(-1,1)" : "");
+      b.corps.setAttribute("class", anime);
+      b.ombre.setAttribute("opacity", Z ? 0 : 0.22);
+      b.zzz.setAttribute("display", pose === "dort" ? "inline" : "none");
+      b.y = Y;
+    }
+    /* un pas de la vie des chiens, puis on repasse : souvent quand ils jouent, rarement quand ils dorment */
+    vivre() {
+      clearTimeout(this._patte);
+      this._patte = 0;
+      const tuiles = this._tuiles.filter((t) => t.chiens);
+      if (!tuiles.length || !this._eveil || !this.isConnected) return;
+      const maintenant = Date.now(), quoi = activite(maintenant), pas = (this._pas = (this._pas ?? 0) + 1);
+      if (!this.shadowRoot.querySelector("ha-card").classList.contains("dort")) for (const t of tuiles) {
+        const seul = t.chiens.betes.length === 1;
+        for (const b of t.chiens.betes) {
+          if (quoi === "dort") this.poser(t, b, COUSSINS[b.k], "dort", b.k === 1, "souffle");
+          else if (quoi === "assis") this.poser(t, b, COUSSINS[b.k], "assis", b.k === 1, "souffle");
+          else {
+            /* un temps on court (chacun son coin), un temps on fait la révérence face à face */
+            const court = pas % 2 === 0, ou = JEU[seul ? (pas >> 1) % 4 : ((pas >> 1) + b.k) % 4], avant = b.cible ?? COUSSINS[b.k], vers = court ? ou : avant;
+            this.poser(t, b, vers, court ? (pas % 4 === 0 ? "court" : "debout") : "joue", court ? vers[0] < avant[0] : vers[0] > 0, court ? "trot" : "guette");
+            b.cible = vers;
+          }
+          if (quoi !== "joue") b.cible = COUSSINS[b.k];
+        }
+        /* le plus au fond est dessiné en premier */
+        const ordre = [...t.chiens.betes].sort((a, b) => b.y - a.y);
+        if (ordre.some((b, i) => t.chiens.couche.children[i] !== b.place)) ordre.forEach((b) => t.chiens.couche.append(b.place));
+      }
+      this._patte = setTimeout(() => this.vivre(), quoi === "joue" ? 1600 : TRANCHE - (maintenant % TRANCHE) + 100);
     }
     /* le mur de gauche, transparent, devant tout ce qui bouge, puis la zone à toucher */
     murer(t) {
@@ -498,11 +562,14 @@ import { vague, LECTEUR } from "./galets.js";
         if (t.pc) t.pc.style.opacity = eveil && s?.pc ? 1 : 0;
         t.cam?.onde.setAttribute("display", eveil && s?.mouvement ? "inline" : "none");
         t.cam?.led.setAttribute("fill", s?.camera ? "#ff4a4a" : "#8b929c");
+        if (t.cam) t.cam.image.style.filter = `brightness(${1 - 0.5 * ombre})`;
+        if (t.chiens) { t.chiens.couche.style.filter = `brightness(${1 - 0.55 * ombre})`; t.chiens.couche.style.display = eveil ? "" : "none"; }
         t.lave?.setAttribute("display", eveil && s?.lavage ? "inline" : "none");
         if (t.lcd) { const w = this.puissance(); t.lcd.textContent = eveil && w !== undefined ? `${w} W` : ""; }
       }
       this.bulles();
       this.animer();
+      if (!this._patte) this.vivre();
       if (this._vue) this.panneau();
     }
     /* radiateurs, Velux, fenêtres et volets glissent vers la valeur du capteur, puis la boucle s'arrête */

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.6
+
+### Added
+- 3D house: hallway decor (quarter-turn stairs, two dog cushions) for areas named "Entrée" or "Hallway"; optional dogs (`chiens` option) that play and sleep with the time of day.
+
+### Changed
+- 3D house: cameras are now rendered in the same style as the rooms.
+
+### Fixed
+- 3D house: the close-up of a garage, garden or terrace no longer cuts off the top of the room.
+
 ## 0.8.5
 
 ### Added

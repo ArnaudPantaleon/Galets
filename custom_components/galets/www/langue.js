@@ -35,6 +35,7 @@ const EN = {
   "Portail fermé": "Gate closed",
   "Portail de l’allée (capteur ou commande)": "Driveway gate (sensor or control)",
   "Porte de garage": "Garage door",
+  "Chiens dans l’entrée": "Dogs in the hallway",
   "Aucun capteur relié pour l’instant : la porte est dessinée fermée.": "No sensor connected yet: the door is drawn closed.",
   "Toucher encore pour confirmer": "Tap again to confirm",
   "Ordinateur": "Computer",
