@@ -45,7 +45,7 @@ async def test_flow(hass, config_dir):
     assert r["type"] is FlowResultType.ABORT
 
 
-async def test_all_in_one(hass, config_dir, hass_client, hass_client_no_auth, hass_ws_client):
+async def test_all_in_one(hass, config_dir, hass_client, hass_client_no_auth, hass_ws_client, hass_storage):
     entry = await start(hass, {"theme": "tourmaline", "dashboard": True})
     assert hass.data["frontend_default_theme"] == "Galets Tourmaline"
     assert (config_dir / "themes/galets_integration.yaml").is_file()
@@ -64,6 +64,10 @@ async def test_all_in_one(hass, config_dir, hass_client, hass_client_no_auth, ha
     assert (await ws.receive_json())["result"] == mine  # kept across a restart
     await ws.send_json_auto_id({"type": "lovelace/config/delete", "url_path": URL})
     assert (await ws.receive_json())["success"]
+    assert "lovelace.galets_maison" not in hass_storage  # back to automatic
+    # the storage mock keeps what it read: start again from a fresh object
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
     await ws.send_json_auto_id({"type": "lovelace/config", "url_path": URL})
     assert (await ws.receive_json())["result"] == {"strategy": {"type": "custom:galets"}}
 
