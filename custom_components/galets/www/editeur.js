@@ -41,6 +41,7 @@ import { tr } from "./langue.js";
         { name: "jardin", label: tr("Jardins, cours"), selector: { area: { multiple: true } } },
         { name: "exclure", label: tr("Pièces à masquer"), selector: { area: { multiple: true } } },
         { name: "garage", label: tr("Garages à part (sans pièce dans Home Assistant)"), selector: { number: { min: 0, max: 3, mode: "box" } } }, ent("porte_garage", tr("Portes de garage (capteurs ou commandes)"), ["cover", "binary_sensor"], true),
+        ent("portail", tr("Portail de l’allée (capteur ou commande)"), ["cover", "binary_sensor"]),
         ent("pc", tr("Ordinateurs du bureau"), ["media_player", "device_tracker"], true)] },
     "galets-minuteur": { nom: tr("Minuteur"), champs: [ent("entity", tr("Minuteur"), "timer"), txt("name", tr("Nom")), ent("oeuf", tr("Cuisson des œufs (liste : aucun, coque, mollet, dur, poche)"), "input_select")], stub: (h) => ({ entity: premier(h, "timer") }) },
     "galets-decheterie": { nom: tr("Déchèterie"), champs: [txt("nom", tr("Nom")), txt("ete_matin", tr("Été, matin (09:30-12:30)")), txt("ete_apresmidi", tr("Été, après-midi")),

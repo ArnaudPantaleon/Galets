@@ -3,7 +3,7 @@
 ## 0.8.5
 
 ### Added
-- 3D house: driveway decor (paved path, gate, letter box) for areas named "Allée" or "Driveway".
+- 3D house: driveway decor (paved path, gate, letter box) for areas named "Allée" or "Driveway"; the gate opens when a gate sensor or cover says so (new `portail` option), with a second tap to drive it.
 
 ### Fixed
 - 3D house: motion from cameras that only report events (Ring) now shows the alert.

@@ -129,6 +129,9 @@ import { vague, LECTEUR } from "./galets.js";
     for (const g of garages) g.portes = portes.filter((id) => zoneDe(id) === g.zone).slice(0, 1);
     const libres = portes.filter((id) => !garages.some((g) => g.portes.includes(id)));
     for (const g of garages) if (!g.portes.length && libres.length) g.portes = [libres.shift()];
+    /* le portail de l'allée, comme la porte de garage */
+    const allee = pieces.find((p) => p.type === "allee");
+    if (allee) allee.portes = config.portail ? [config.portail].flat() : Object.keys(hass.states).filter((id) => /^(cover|binary_sensor)\./.test(id) && hass.states[id].attributes.device_class === "gate").sort().slice(0, 1);
     if (bureau) bureau.pcs = config.pc ? [config.pc].flat() : Object.keys(hass.states).filter((id) => /^(media_player|device_tracker)\.(pc|.*_pc|9070xt|desktop.*)$/.test(id));
     return pieces.sort((a, b) => a.niveau - b.niveau || RANG.indexOf(a.type) - RANG.indexOf(b.type) || a.nom.localeCompare(b.nom)).slice(0, 16);
   };
@@ -430,6 +433,7 @@ import { vague, LECTEUR } from "./galets.js";
           el("circle", { class: "ventilo", cx: x, cy: y, r: 13, stroke: c, "stroke-dasharray": "22 19" }, v);
         });
       }
+      if (t.type === "allee") t.porte = el("g", { style: "pointer-events:none" }, g);
       /* la porte est au fond, puis la voiture passe devant elle */
       if (t.type === "garage") {
         t.porte = el("g", { style: "pointer-events:none" }, g);
@@ -545,6 +549,7 @@ import { vague, LECTEUR } from "./galets.js";
       r.peint = true;
     }
     fermeture(t) {
+      if (t.type === "allee") return this.portail(t);
       const g = t.porte, o = t.vu.p, base = this._M.img[t.type], haut = 1.95, bas = o * haut * 0.86, gauche = -1.42, droite = 1.22;
       const q = (x, z) => { const [a, b] = this.dep(x, 1.58, z); return [a - base.x, b - base.y]; };
       const plan = (x0, x1, z0, z1, fill, plus) => el("polygon", { points: pts([q(x0, z0), q(x1, z0), q(x1, z1), q(x0, z1)]), fill, ...plus }, g);
@@ -558,6 +563,17 @@ import { vague, LECTEUR } from "./galets.js";
       plan(gauche, droite, bas, haut, "#d9dde3", { stroke: "#8b929c", "stroke-width": 2 });
       for (let z = bas + 0.39; z < haut - 0.05; z += 0.39) { const a = q(gauche, z), b = q(droite, z); el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: "#a4abb5", "stroke-width": 3 }, g); }
       if (haut - bas > 0.5) plan(-0.24, 0.04, bas + 0.14, bas + 0.2, "#4a5058");
+    }
+    /* deux vantaux entre les piliers, qui pivotent vers l'allée */
+    portail(t) {
+      const g = t.porte, base = this._M.img[t.img], angle = t.vu.p * 1.35;
+      g.textContent = "";
+      for (const cote of [-1, 1]) {
+        const q = (d, z) => { const [a, b] = this.dep(cote * (0.5 - d * Math.cos(angle)), 1.58 - d * Math.sin(angle), z); return [a - base.x, b - base.y]; };
+        const barre = (d0, z0, d1, z1, w) => { const a = q(d0, z0), b = q(d1, z1); el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: "#2e3c36", "stroke-width": w, "stroke-linecap": "round" }, g); };
+        for (const z of [0.14, 0.66]) barre(0.02, z, 0.48, z, 6);
+        for (let k = 0; k < 4; k++) barre(0.05 + k * 0.14, 0.08, 0.05 + k * 0.14, 0.8, 4);
+      }
     }
     ouvrant(t) {
       const g = t.fen.g, vf = t.vu.f, vv = t.vu.v, saison = this._saison;
@@ -599,7 +615,7 @@ import { vague, LECTEUR } from "./galets.js";
         const s = t.etat;
         if (!s) continue;
         const i = M.img[t.type], w = this.puissance();
-        const al = s.mouvement ? tr("Mouvement détecté") : t.type === "garage" && s.porte > 0 ? tr("Porte ouverte") : s.fenetre ? tr("Fenêtre ouverte") : s.lavage ? tr("Lavage en cours") : s.chauffage?.marche && s.chauffage.consigne !== undefined ? `${tr("Consigne")} ${ecrit(s.chauffage.consigne)}°`
+        const al = s.mouvement ? tr("Mouvement détecté") : t.type === "garage" && s.porte > 0 ? tr("Porte ouverte") : t.type === "allee" && s.porte > 0 ? tr("Portail ouvert") : s.fenetre ? tr("Fenêtre ouverte") : s.lavage ? tr("Lavage en cours") : s.chauffage?.marche && s.chauffage.consigne !== undefined ? `${tr("Consigne")} ${ecrit(s.chauffage.consigne)}°`
           : s.pc ? tr("PC allumé") : t.type === "technique" && w !== undefined ? `${ecrit(w, 0)} W` : "";
         bulle(i.x + t.dx + i.w * 0.52, i.y + t.dy + i.h * 0.21 + (t.bas ? 46 * k : 0), s.temperature === undefined ? t.piece.nom : `${t.piece.nom} ${ecrit(s.temperature)}°`, al);
       }
@@ -735,10 +751,11 @@ import { vague, LECTEUR } from "./galets.js";
           });
         }
       }
-      if (p.type === "garage") {
-        titre(tr("Porte de garage"));
+      if (p.type === "garage" || (p.type === "allee" && p.portes.length)) {
+        const portail = p.type === "allee";
+        titre(tr(portail ? "Portail" : "Porte de garage"));
         const id = p.portes[0];
-        R.append(html("p", "", s.porte === null ? tr("Aucun capteur relié pour l’instant : la porte est dessinée fermée.") : s.porte > 0 ? tr("Porte ouverte") : tr("Porte fermée")));
+        R.append(html("p", "", s.porte === null ? tr("Aucun capteur relié pour l’instant : la porte est dessinée fermée.") : s.porte > 0 ? tr(portail ? "Portail ouvert" : "Porte ouverte") : tr(portail ? "Portail fermé" : "Porte fermée")));
         if (id?.startsWith("cover.")) {
           const d = rang();
           /* comme une serrure : jamais d'ouverture sur un seul appui */
