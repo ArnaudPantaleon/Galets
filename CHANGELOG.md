@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.8
+
+### Added
+- Rooms with several lights show one pendant lamp per light (up to four), each following its own switch.
+
+### Fixed
+- Dogs no longer jump to their cushions: they walk there before sitting or sleeping.
+- Dogs keep away from the walls when playing.
+
 ## 0.8.7
 
 ### Changed

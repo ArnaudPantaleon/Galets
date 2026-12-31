@@ -23,7 +23,7 @@ import { vague, LECTEUR } from "./galets.js";
   const saisonDe = (mois) => mois < 2 || mois === 11 ? "hiver" : mois < 5 ? "printemps" : mois < 8 ? "ete" : "automne";
 
   /* les chiens de l'entrée : leurs deux coussins et leurs coins de jeu (mètres, dans la pièce) */
-  const COUSSINS = [[-1.02, -0.35, 0.12], [0.12, -0.82, 0.12]], JEU = [[[-1.05, -0.9, 0], [-0.9, -0.3, 0], [-0.8, -1.05, 0]], [[0.5, -0.35, 0], [0.35, -1.05, 0], [0.6, -0.8, 0]]];
+  const COUSSINS = [[-1.02, -0.35, 0.12], [0.12, -0.82, 0.12]], JEU = [[[-0.8, -0.9, 0], [-0.65, -0.55, 0], [-0.55, -1.05, 0]], [[0.5, -0.55, 0], [0.35, -1.05, 0], [0.65, -0.8, 0]]];
   const TRANCHE = 45000, hasard = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
   /* la nuit ils dorment ; matin et soir ils jouent souvent ; en journée, surtout la sieste */
   const activite = (quand) => {
@@ -466,7 +466,25 @@ import { vague, LECTEUR } from "./galets.js";
       }
       if (t.type === "entree" && Number(this.config.chiens) > 0) this.installer(t, g);
       if (piece?.cameras.length) this.camera(t, g);
+      if (piece && piece.eclairage.length > 1 && this._M.img[`lampe_${t.img}`]) this.suspendre(t, g, i);
       this.murer(t);
+    }
+    /* plusieurs lumières dans la pièce : une suspension par lumière, chacune suit la sienne (quatre au plus) */
+    suspendre(t, g, i) {
+      const nom = `lampe_${t.img}`, l = this._M.img[nom], base = this._M.img[t.img];
+      const rang = (id) => { const n = `${id} ${this._hass.states[id]?.attributes.friendly_name ?? ""}`.toLowerCase(); return /gauche|left/.test(n) ? 0 : /droit|right/.test(n) ? 2 : 1; };
+      const ids = [...t.piece.eclairage].sort((a, b) => rang(a) - rang(b)).slice(0, 4);
+      const grad = el("radialGradient", { id: `l${i}` }, t.g.ownerSVGElement.querySelector("defs"));
+      el("stop", { offset: 0, "stop-color": "#ffd58a", "stop-opacity": 0.85 }, grad);
+      el("stop", { offset: 1, "stop-color": "#ffd58a", "stop-opacity": 0 }, grad);
+      t.lampes = ids.map((id, k) => {
+        /* l'une des places est celle de la suspension déjà peinte dans la pièce */
+        const [dx] = this.dep([[-0.95, 0], [-1.05, 0, 1.0], [-1.1, 0, 0.6, 1.15]][ids.length - 2][k], 0, 0);
+        const c = el("g", { style: "pointer-events:none", transform: `translate(${dx} 0)` }, g);
+        const halo = el("ellipse", { cx: l.x - base.x + l.w / 2, cy: l.y - base.y + l.h * 0.95, rx: l.w, ry: l.h * 0.6, fill: `url(#l${i})`, style: "mix-blend-mode:screen", opacity: 0 }, c);
+        const image = (n) => el("image", { href: new URL(`${n}.webp`, BASE).href, x: l.x - base.x, y: l.y - base.y, width: l.w, height: l.h }, c);
+        return { id, halo, eteinte: image(`${nom}_off`), allumee: image(nom) };
+      });
     }
     /* la caméra de la pièce : au mur, ou sur un mât dehors */
     camera(t, g) {
@@ -525,30 +543,29 @@ import { vague, LECTEUR } from "./galets.js";
       const tuiles = this._tuiles.filter((t) => t.chiens);
       if (!tuiles.length || !this._eveil || !this.isConnected) return this.filmer(false);
       const maintenant = Date.now(), quoi = activite(maintenant), pas = (this._pas = (this._pas ?? 0) + 1);
+      let marche = false;
       if (!this.shadowRoot.querySelector("ha-card").classList.contains("dort")) for (const t of tuiles) {
         const seul = t.chiens.betes.length === 1;
+        const buts = t.chiens.betes.map((b) => (quoi === "joue" ? JEU[(b.k + (pas >> 1)) % 2][pas % 3] : COUSSINS[b.k]));
+        /* le plus au fond est dessiné en premier : on range avant de partir, un élément déplacé en route sauterait à l'arrivée */
+        const ordre = [...t.chiens.betes].sort((a, b) => buts[b.k][1] - buts[a.k][1]);
+        if (ordre.some((b, i) => t.chiens.couche.children[i] !== b.place)) ordre.forEach((b) => { t.chiens.couche.append(b.place); getComputedStyle(b.place).getPropertyValue("transform"); });
         for (const b of t.chiens.betes) {
           clearTimeout(b.arrivee);
-          if (quoi !== "joue") {
-            this.placer(t, b, COUSSINS[b.k]);
-            this.montrer(b, quoi, b.k === 1, "souffle");
-            continue;
-          }
-          /* il court jusqu'à son coin, puis fait la révérence face à son compère */
-          const duree = this.placer(t, b, JEU[(b.k + (pas >> 1)) % 2][pas % 3], 130);
-          const jouer = () => {
-            const autre = t.chiens.betes[1 - b.k];
+          /* toujours à pattes, jamais d'un bond : même pour aller s'asseoir ou se coucher */
+          const duree = this.placer(t, b, buts[b.k], 130);
+          const arriver = () => {
+            if (quoi !== "joue") return this.montrer(b, quoi, b.k === 1, "souffle");
+            const autre = seul ? null : t.chiens.betes[1 - b.k];
             this.montrer(b, "joue", autre?.px ? autre.px[0] < b.px[0] : b.k === 1, "");
           };
-          if (!duree) { jouer(); continue; }
+          if (!duree) { arriver(); continue; }
+          marche = true;
           this.montrer(b, "court", b.recul, "");
-          b.arrivee = setTimeout(jouer, duree);
+          b.arrivee = setTimeout(arriver, duree);
         }
-        /* le plus au fond est dessiné en premier */
-        const ordre = [...t.chiens.betes].sort((a, b) => b.y - a.y);
-        if (ordre.some((b, i) => t.chiens.couche.children[i] !== b.place)) ordre.forEach((b) => t.chiens.couche.append(b.place));
       }
-      this.filmer(quoi !== "dort");
+      this.filmer(quoi !== "dort" || marche);
       this._patte = setTimeout(() => this.vivre(), quoi === "joue" ? 4500 : TRANCHE - (maintenant % TRANCHE) + 100);
     }
     /* le mur de gauche, transparent, devant tout ce qui bouge, puis la zone à toucher */
@@ -587,6 +604,12 @@ import { vague, LECTEUR } from "./galets.js";
         t.cam?.led.setAttribute("fill", s?.camera ? "#ff4a4a" : "#8b929c");
         if (t.cam) t.cam.image.style.filter = `brightness(${1 - 0.5 * ombre})`;
         if (t.chiens) { t.chiens.couche.style.filter = `brightness(${1 - 0.55 * ombre})`; t.chiens.couche.style.display = eveil ? "" : "none"; }
+        for (const l of t.lampes ?? []) {
+          const oui = eveil && hass.states[l.id]?.state === "on";
+          l.allumee.setAttribute("opacity", oui ? 1 : 0);
+          l.halo.setAttribute("opacity", oui ? 1 : 0);
+          l.eteinte.style.filter = `brightness(${1.5 - 0.5 * ombre})`;
+        }
         t.lave?.setAttribute("display", eveil && s?.lavage ? "inline" : "none");
         if (t.lcd) { const w = this.puissance(); t.lcd.textContent = eveil && w !== undefined ? `${w} W` : ""; }
       }
