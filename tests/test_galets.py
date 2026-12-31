@@ -55,9 +55,17 @@ async def test_all_in_one(hass, config_dir, hass_client, hass_client_no_auth, ha
     ws = await hass_ws_client(hass)
     await ws.send_json_auto_id({"type": "lovelace/config", "url_path": URL})
     assert (await ws.receive_json())["result"] == {"strategy": {"type": "custom:galets"}}
-    await ws.send_json_auto_id({"type": "lovelace/config/save", "url_path": URL, "config": {}})
-    assert not (await ws.receive_json())["success"]
-    assert (await hass.data["lovelace"].dashboards[URL].async_get_info())["mode"] == "yaml"
+    mine = {"views": [{"title": "Chez nous", "cards": []}]}
+    await ws.send_json_auto_id({"type": "lovelace/config/save", "url_path": URL, "config": mine})
+    assert (await ws.receive_json())["success"]  # editable from the start
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await ws.send_json_auto_id({"type": "lovelace/config", "url_path": URL})
+    assert (await ws.receive_json())["result"] == mine  # kept across a restart
+    await ws.send_json_auto_id({"type": "lovelace/config/delete", "url_path": URL})
+    assert (await ws.receive_json())["success"]
+    await ws.send_json_auto_id({"type": "lovelace/config", "url_path": URL})
+    assert (await ws.receive_json())["result"] == {"strategy": {"type": "custom:galets"}}
 
     client = await hass_client_no_auth()
     url = next(u for u in hass.data[DATA_EXTRA_MODULE_URL].urls if "galets" in u)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.5
+
+- New: the Galets dashboard can be edited from the interface. It stays automatic until you take control of it.
+
 ## 0.6.4
 
 - Lighter animations: snow drawn at 30 frames per second, background glows and card icons move in small steps.
