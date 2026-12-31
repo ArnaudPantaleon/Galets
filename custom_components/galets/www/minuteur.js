@@ -234,7 +234,8 @@ import { tr, LIEU } from "./langue.js";
 
   class GaletsMinuteur extends HTMLElement {
     setConfig(config) {
-      if (!config.entity?.startsWith("timer.")) throw new Error(tr("Choisir un minuteur (entité timer)"));
+      /* sans entité, la carte prend le premier minuteur de la maison, ou propose d'en créer un */
+      if (config.entity && !config.entity.startsWith("timer.")) throw new Error(tr("Choisir un minuteur (entité timer)"));
       this.config = config;
       this.durees = (config.durees ?? [1, 3, 5, 10, 15, 30]).map(Number).filter((n) => n > 0);
     }
@@ -244,8 +245,41 @@ import { tr, LIEU } from "./langue.js";
     disconnectedCallback() { clearInterval(this.horloge); this.taire(); }
     set hass(hass) {
       this._hass = hass;
-      if (!this.shadowRoot) this.construire();
+      if (!this.config.entity) {
+        const entity = Object.keys(hass.states).sort().find((id) => id.startsWith("timer."));
+        if (!entity) return this.proposer();
+        this.config = { ...this.config, entity };
+      }
+      this.vide?.remove();
+      this.vide = null;
+      if (!this.cadre) this.construire();
       this.dessiner();
+    }
+    /* aucun minuteur dans la maison : un bouton le crée, sans passer par les réglages */
+    proposer() {
+      if (this.vide) return;
+      const root = this.shadowRoot || this.attachShadow({ mode: "open" });
+      const carte = el("ha-card"), texte = el("p"), admin = this._hass.user?.is_admin;
+      texte.textContent = admin ? tr("Il n’y a pas encore de minuteur dans la maison.") : tr("Un administrateur doit d’abord créer un minuteur depuis cette carte.");
+      texte.setAttribute("role", "status");
+      const bouton = el("button", "fort", tr("Créer le minuteur"));
+      bouton.hidden = !admin;
+      bouton.onclick = async () => {
+        bouton.disabled = true;
+        try {
+          /* « restore » : un minuteur en cours survit à un redémarrage */
+          await this._hass.callWS({ type: "timer/create", name: this.config.name || tr("Minuteur"), duration: "00:05:00", restore: true });
+          texte.textContent = tr("Minuteur créé, la carte s’affiche…");
+        } catch (e) {
+          console.warn("Galets", e);
+          texte.textContent = tr("Le minuteur n’a pas pu être créé.");
+          bouton.disabled = false;
+        }
+      };
+      carte.append(texte, bouton);
+      this.vide = el("div");
+      this.vide.append(el("style", "", "ha-card{padding:18px;display:grid;gap:12px;justify-items:start}p{margin:0;font-size:14px}button{min-height:46px;padding:0 18px;border:0;border-radius:24px 14px 22px 16px;font:inherit;font-weight:700;cursor:pointer;color:var(--text-primary-color,#fff);background:var(--primary-color,#0097b2)}"), carte);
+      root.append(this.vide);
     }
     oeuf() {
       const v = this.config.oeuf ? this._hass.states[this.config.oeuf]?.state : (this.local === undefined ? this.garde() : this.local);
@@ -325,7 +359,7 @@ import { tr, LIEU } from "./langue.js";
       this.dessiner();
     }
     construire() {
-      const root = this.attachShadow({ mode: "open" });
+      const root = this.shadowRoot || this.attachShadow({ mode: "open" });
       this.cadre = el("div");
       const carte = el("ha-card"), haut = el("div", "haut"), titre = el("span"), ic = el("ha-icon");
       ic.setAttribute("icon", "mdi:timer-outline");
@@ -379,7 +413,7 @@ import { tr, LIEU } from "./langue.js";
       SURFACES.add(this);
     }
     dessiner() {
-      if (!this._hass || !this.shadowRoot) return;
+      if (!this._hass || !this.cadre) return;
       const s = this._hass.states[this.config.entity];
       if (!s) { this.temps.textContent = "?"; this.info.textContent = tr("Minuteur introuvable"); return; }
       const etat = s.state, reste = this.reste();

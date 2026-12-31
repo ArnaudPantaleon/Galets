@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.6
+
+- The kitchen timer card works without setup: it uses the first timer of the home, or offers to create one.
+
 ## 0.6.5
 
 - New: the Galets dashboard can be edited from the interface. It stays automatic until you take control of it.
