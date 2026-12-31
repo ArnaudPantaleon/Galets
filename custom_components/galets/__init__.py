@@ -27,6 +27,7 @@ from .dashboard import (
     async_erase_dashboard,
     async_remove_dashboard,
 )
+from .lecteur import async_register as async_register_player
 from .notifications import Notifier, battery_threshold
 from .preferences import Preferences
 from .sendspin import SendspinView
@@ -61,6 +62,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
     hass.data[DOMAIN] = f"{base}/index.js"
     async_register(hass)
+    async_register_player(hass)
     hass.http.register_view(SendspinView())
     return True
 

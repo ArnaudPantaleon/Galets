@@ -1,10 +1,52 @@
 /** Carte « Galets » : chercher une musique (à la voix ou au clavier) et la lancer sur un lecteur Music Assistant. */
 import { tr } from "./langue.js";
+import { vague, LECTEUR } from "./galets.js";
 (() => {
   const SURFACES = (window.galetsSurfaces ??= new Set());
   const ICI = "ici"; // choix « Cet appareil »
   const GROUPES = [["tracks", tr("Titres")], ["artists", tr("Artistes")], ["albums", tr("Albums")], ["playlists", tr("Listes de lecture")], ["radio", tr("Radios")]];
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  /* curseur « Liquid Galet » : mêmes value, max, disabled et évènements input/change qu'un curseur natif */
+  function curseur(nom, pas) {
+    const z = el("div", "lg swiper");
+    z.setAttribute("role", "slider");
+    z.setAttribute("aria-label", nom);
+    z.setAttribute("aria-valuemin", "0");
+    z.tabIndex = 0;
+    z.innerHTML = `<div class="eau"><div class="corps"></div></div>`;
+    const eau = z.firstChild;
+    eau.append(vague(7), vague(9));
+    let valeur = 0, max = 100, bloque = false, tenu = false;
+    const peindre = () => {
+      eau.style.width = `${6 + (max ? valeur / max : 0) * 94}%`;
+      z.setAttribute("aria-valuemax", String(max));
+      z.setAttribute("aria-valuenow", String(valeur));
+    };
+    const borner = (v) => Math.round(Math.min(max, Math.max(0, Number(v) || 0)));
+    Object.defineProperties(z, {
+      value: { get: () => valeur, set: (v) => { valeur = borner(v); peindre(); } },
+      max: { get: () => max, set: (v) => { max = Number(v) || 0; valeur = borner(valeur); peindre(); } },
+      disabled: { get: () => bloque, set: (v) => { bloque = v; z.setAttribute("aria-disabled", String(Boolean(v))); } },
+    });
+    const viser = (e) => {
+      const r = z.getBoundingClientRect();
+      z.value = ((e.clientX - r.left) / r.width) * max;
+      z.dispatchEvent(new Event("input"));
+    };
+    z.onpointerdown = (e) => { if (bloque) return; tenu = true; z.setPointerCapture?.(e.pointerId); viser(e); };
+    z.onpointermove = (e) => { if (tenu) viser(e); };
+    z.onpointerup = () => { if (!tenu) return; tenu = false; z.dispatchEvent(new Event("change")); };
+    z.onpointercancel = () => { tenu = false; z.dispatchEvent(new Event("annule")); };
+    z.onkeydown = (e) => {
+      const sens = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+      if (!sens || bloque) return;
+      e.preventDefault();
+      z.value = valeur + sens * pas;
+      z.dispatchEvent(new Event("change"));
+    };
+    peindre();
+    return z;
+  }
   const CSS = `
     :host{display:block;font-family:Montserrat,var(--paper-font-body1_-_font-family,sans-serif);color:#fff}
     ha-card{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px;color:#fff;border-radius:30px 18px 28px 20px;
@@ -35,8 +77,9 @@ import { tr } from "./langue.js";
     .cours .boutons{display:flex;gap:6px;margin-left:auto}
     .cours .texte{flex:1 1 90px;min-width:0;padding-left:8px}
     .temps{flex:1 1 100%;display:flex;align-items:center;gap:8px;padding:0 6px;font-size:12px;font-variant-numeric:tabular-nums}
-    .temps input{flex:1;min-width:0;height:28px;margin:0;padding:0;border:0;background:transparent;border-radius:0;accent-color:var(--primary-color,#f472b6);cursor:pointer}
-    .temps input:disabled{cursor:default}
+    .temps .lg,.volume .lg{flex:1;min-width:0;height:34px;padding:0;cursor:pointer;touch-action:pan-y}
+    .temps .lg[aria-disabled=true]{cursor:default}
+    .lg:focus-visible{outline:2px solid #fff}
     b,small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     b{font-size:14px}small{font-size:12px;opacity:.8}
     h3{margin:4px 4px 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;opacity:.8}
@@ -48,6 +91,35 @@ import { tr } from "./langue.js";
     .i{flex:none;width:52px;height:52px;border-radius:14px;background:rgba(255,255,255,.1) center/cover;display:grid;place-items:center}
     .artists .i{border-radius:56% 44% 50% 50%/48% 52% 48% 52%}
     .msg{font-size:14px;opacity:.85;padding:4px 6px}
+    .cours .texte{cursor:pointer}
+    .cours .mini{flex:none;width:52px;height:52px;border-radius:16px 10px 14px 12px;background:center/cover;cursor:pointer}
+    .cours .mini[hidden]{display:none}
+    .cours .mini:not([hidden])+.texte{padding-left:0}
+    dialog{box-sizing:border-box;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;color:#fff;background:#14141a;overflow:hidden}
+    .fond{position:absolute;inset:-60px;background:center/cover;filter:blur(48px) brightness(.42) saturate(150%)}
+    .vue{position:relative;box-sizing:border-box;height:100%;display:grid;gap:24px;padding:24px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    .fermer{position:absolute;z-index:1;top:16px;right:16px}
+    .gauche{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:0;text-align:center}
+    .pochette{flex:0 1 auto;width:min(100%,52vh);min-height:0;aspect-ratio:1;border-radius:36px 20px 32px 24px;background:rgba(255,255,255,.08) center/cover;display:grid;place-items:center;--mdc-icon-size:96px;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+    .gauche>.noms{width:100%}.noms b{font-size:26px}.noms small{font-size:18px}
+    .gauche .temps,.gauche .volume{flex:none;box-sizing:border-box;width:min(100%,520px)}
+    .gauche .boutons{display:flex;gap:18px;align-items:center}
+    .gauche .boutons .rond{width:64px;height:64px;--mdc-icon-size:32px}
+    .gauche .boutons .rond.grand{width:80px;height:80px;--mdc-icon-size:44px;background:color-mix(in srgb,var(--primary-color,#f472b6) 75%,#000)}
+    .volume{display:flex;align-items:center;gap:12px}
+    .gauche .lg{height:40px}
+    .droite{display:flex;flex-direction:column;gap:12px;min-height:0;margin-top:64px;padding:14px;border-radius:30px 18px 28px 20px;background:rgba(0,0,0,.34)}
+    .onglets{display:flex;gap:8px}
+    .onglets button{flex:1;height:44px;text-align:center;font-weight:700;border-radius:22px 16px;background:rgba(255,255,255,.08)}
+    .onglets button[aria-selected=true]{background:color-mix(in srgb,var(--primary-color,#f472b6) 70%,#000)}
+    .defile{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+    .paroles p{margin:0;padding:8px 6px;font-size:24px;font-weight:700;line-height:1.3;opacity:.38;transition:opacity .25s}
+    .paroles p.ici{opacity:1}
+    .paroles.fixes p{font-size:18px;opacity:.9;padding:3px 6px}
+    .suivants .r{margin-bottom:8px}
+    @media (orientation:portrait){.vue{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:14px;padding:16px}
+      .pochette{width:min(60%,24vh)}.droite{margin-top:0}.gauche{padding-top:40px;gap:8px}}
+    @media (max-height:520px) and (orientation:landscape){.gauche{gap:6px}.pochette{width:min(100%,34vh)}.noms b{font-size:18px}.noms small{font-size:14px}.droite{margin-top:56px}}
     [hidden]{display:none!important}`;
 
   /* envoie le micro par paquets ; chargé dans le fil audio du navigateur */
@@ -55,6 +127,16 @@ import { tr } from "./langue.js";
     process(e){const c=e[0][0];if(c){this.t.push(c.slice());this.n+=c.length;if(this.n>=1600){const s=new Int16Array(this.n);let i=0;
     for(const b of this.t)for(const v of b)s[i++]=Math.max(-1,Math.min(1,v))*32767;this.port.postMessage(s,[s.buffer]);this.t=[];this.n=0}}return true}})`;
   const duree = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  /* paroles au format LRC : « [01:23.45]texte », plusieurs repères possibles par ligne */
+  const lireLrc = (lrc) => {
+    const lignes = [];
+    for (const ligne of String(lrc ?? "").split(/\r?\n/)) {
+      const reperes = [...ligne.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
+      const texte = ligne.replace(/\[[^\]]*\]|<\d+:\d+(?:\.\d+)?>/g, "").trim();
+      for (const [, min, s] of reperes) lignes.push({ a: Number(min) * 60 + Number(s), texte });
+    }
+    return lignes.sort((x, y) => x.a - y.a);
+  };
   const INVITE = tr("Écris, ou touche le micro et dis ce que tu veux écouter.");
 
   /* modèle de l'appareil qui affiche la page (tablette ou téléphone Android) : son lecteur porte souvent ce nom */
@@ -240,25 +322,172 @@ import { tr } from "./langue.js";
       /* barre de progression : toucher ou glisser pour sauter dans le titre */
       this.temps = el("div", "temps");
       this.ecoule = el("span"); this.total = el("span");
-      this.barre = el("input");
-      Object.assign(this.barre, { type: "range", min: 0, step: 1 });
-      this.barre.setAttribute("aria-label", tr("Position dans le titre"));
+      this.barre = curseur(tr("Position dans le titre"), 5);
+      this.barre.addEventListener("annule", () => { this.glisse = false; });
       this.barre.addEventListener("input", () => { this.glisse = true; this.ecoule.textContent = duree(this.barre.value); });
-      this.barre.addEventListener("change", () => {
-        this.glisse = false;
-        const position = Number(this.barre.value);
-        this.saut = { position, a: Date.now(), avant: this._hass.states[this.lecteur]?.attributes.media_position_updated_at };
-        this._hass.callService("media_player", "media_seek", { entity_id: this.lecteur, seek_position: position });
-        this.avancer();
-      });
+      this.barre.addEventListener("change", () => this.sauter(Number(this.barre.value)));
       this.temps.append(this.ecoule, this.barre, this.total);
-      this.cours.append(texte, boutons, this.temps);
+      const agrandir = this.bouton("rond agrandir", "mdi:arrow-expand", tr("Agrandir le lecteur"), () => this.ouvrir());
+      texte.addEventListener("click", () => this.ouvrir());
+      boutons.append(agrandir);
+      this.mini = el("div", "mini");
+      this.mini.addEventListener("click", () => this.ouvrir());
+      this.cours.append(this.mini, texte, boutons, this.temps);
       this.resultats = el("div");
       this.message = el("div", "msg", INVITE);
       carte.append(form, this.etiquette, this.cours, this.message, this.resultats);
-      root.append(el("style", "", CSS), carte);
+      root.append(el("style", "", LECTEUR + CSS), carte, this.construireVue(agir));
       SURFACES.add(this);
       modelePrecis?.then(() => this._hass && (this.hass = this._hass));
+    }
+    construireVue(agir) {
+      const vue = (this.vue = el("dialog"));
+      vue.setAttribute("aria-label", tr("Lecteur en grand"));
+      this.fond = el("div", "fond");
+      const contenu = el("div", "vue");
+      const gauche = el("div", "gauche");
+      this.pochette = el("div", "pochette");
+      const noms = el("div", "noms");
+      this.vueTitre = el("b"); this.vueArtiste = el("small");
+      noms.append(this.vueTitre, this.vueArtiste);
+      const temps = el("div", "temps");
+      this.vueEcoule = el("span"); this.vueTotal = el("span");
+      this.vueBarre = curseur(tr("Position dans le titre"), 5);
+      this.vueBarre.addEventListener("annule", () => { this.glisse = false; });
+      this.vueBarre.addEventListener("input", () => { this.glisse = true; this.vueEcoule.textContent = duree(this.vueBarre.value); });
+      this.vueBarre.addEventListener("change", () => this.sauter(Number(this.vueBarre.value)));
+      temps.append(this.vueEcoule, this.vueBarre, this.vueTotal);
+      this.vuePause = this.bouton("rond grand", "mdi:play", tr("Lecture ou pause"), agir("media_play_pause"));
+      const boutons = el("div", "boutons");
+      boutons.append(this.bouton("rond", "mdi:skip-previous", tr("Précédent"), agir("media_previous_track")), this.vuePause,
+        this.bouton("rond", "mdi:skip-next", tr("Suivant"), agir("media_next_track")));
+      this.volume = el("div", "volume");
+      this.son = curseur(tr("Volume"), 5);
+      this.son.addEventListener("annule", () => { this.regle = false; });
+      const regler = (niveau) => {
+        this.son.value = Math.min(100, Math.max(0, niveau));
+        this._hass.callService("media_player", "volume_set", { entity_id: this.lecteur, volume_level: this.son.value / 100 });
+      };
+      this.son.addEventListener("input", () => { this.regle = true; });
+      this.son.addEventListener("change", () => { this.regle = false; regler(Number(this.son.value)); });
+      this.volume.append(this.bouton("rond", "mdi:volume-minus", tr("Baisser le volume"), () => regler(Number(this.son.value) - 5)),
+        this.son, this.bouton("rond", "mdi:volume-plus", tr("Monter le volume"), () => regler(Number(this.son.value) + 5)));
+      gauche.append(this.pochette, noms, temps, boutons, this.volume);
+      const droite = el("div", "droite");
+      const onglets = el("div", "onglets");
+      onglets.setAttribute("role", "tablist");
+      this.paroles = el("div", "defile paroles");
+      this.suivants = el("div", "defile suivants");
+      const choisir = (panneau) => {
+        for (const [o, p] of this.onglets) { o.setAttribute("aria-selected", p === panneau); p.hidden = p !== panneau; }
+        this.ligneIci = undefined;
+        this.defiler();
+      };
+      this.onglets = [[tr("Paroles"), this.paroles], [tr("À suivre"), this.suivants]].map(([nom, panneau]) => {
+        const o = el("button", "", nom);
+        o.type = "button";
+        o.setAttribute("role", "tab");
+        o.addEventListener("click", () => choisir(panneau));
+        onglets.append(o);
+        return [o, panneau];
+      });
+      droite.append(onglets, this.paroles, this.suivants);
+      /* un doigt sur les paroles suspend le défilement quelques secondes */
+      for (const geste of ["pointerdown", "wheel"]) this.paroles.addEventListener(geste, () => { this.main = Date.now(); }, { passive: true });
+      contenu.append(gauche, droite);
+      vue.append(this.fond, contenu, this.bouton("rond fermer", "mdi:close", tr("Fermer"), () => vue.close()));
+      vue.addEventListener("close", () => { this.cleVue = undefined; });
+      choisir(this.paroles);
+      return vue;
+    }
+    ouvrir() {
+      if (this.vue.open) return;
+      this.cleVue = undefined;
+      this.vue.showModal();
+      this.etatLecteur();
+    }
+    /* recopie l'état du lecteur dans la vue agrandie ; paroles et file à chaque nouveau titre */
+    majVue() {
+      if (!this.vue.open) return;
+      if (this.cours.hidden) { this.vue.close(); return; }
+      const e = this._hass.states[this.lecteur];
+      const a = e.attributes;
+      for (const c of [this.vueBarre, this.son]) c.classList.toggle("joue", e.state === "playing");
+      this.vueTitre.textContent = a.media_title;
+      this.vueArtiste.textContent = [a.media_artist, a.media_album_name].filter(Boolean).join(" · ");
+      this.vuePause.firstChild.setAttribute("icon", e.state === "playing" ? "mdi:pause" : "mdi:play");
+      const image = a.entity_picture ? `url(${JSON.stringify(this._hass.hassUrl?.(a.entity_picture) ?? a.entity_picture)})` : "";
+      if (image !== this.image) {
+        this.image = image;
+        this.pochette.style.backgroundImage = this.fond.style.backgroundImage = image;
+        const note = document.createElement("ha-icon");
+        note.setAttribute("icon", "mdi:music-note");
+        this.pochette.replaceChildren(...(image ? [] : [note]));
+      }
+      this.volume.hidden = !(a.supported_features & 4) || a.volume_level === undefined;
+      if (!this.regle && a.volume_level !== undefined) this.son.value = Math.round(a.volume_level * 100);
+      const cle = [this.lecteur, a.media_content_id, a.media_title].join("|");
+      if (cle !== this.cleVue) {
+        this.cleVue = cle;
+        this.charger(cle, a.media_title);
+      }
+      this.defiler();
+    }
+    async charger(cle, titre, essai = 0) {
+      const demander = (type) => this._hass.callWS({ type, entity_id: this.lecteur }).catch(() => null);
+      const vide = (texte) => [el("div", "msg", texte)];
+      this.lignes = [];
+      this.paroles.classList.remove("fixes");
+      this.paroles.replaceChildren(...vide(tr("Recherche…")));
+      this.suivants.replaceChildren(...vide(tr("Recherche…")));
+      demander("galets/musique/file").then((file) => {
+        if (cle !== this.cleVue) return;
+        const liste = file?.suivants?.map((m) => {
+          const ligne = el("div", "r");
+          const image = el("div", "i");
+          if (m.image) image.style.backgroundImage = `url(${JSON.stringify(m.image)})`;
+          else { const i = document.createElement("ha-icon"); i.setAttribute("icon", "mdi:music-note"); image.append(i); }
+          const texte = el("div");
+          texte.append(el("b", "", m.titre), el("small", "", m.duree ? duree(m.duree) : ""));
+          ligne.append(image, texte);
+          return ligne;
+        });
+        this.suivants.replaceChildren(...(!liste ? vide(tr("File d’attente indisponible.")) : liste.length ? liste : vide(tr("Rien d’autre dans la file."))));
+      });
+      const paroles = await demander("galets/musique/paroles");
+      if (cle !== this.cleVue) return;
+      /* Music Assistant annonce parfois le titre suivant un peu après : on redemande */
+      if (paroles?.titre && !titre.startsWith(paroles.titre) && essai < 2) {
+        setTimeout(() => cle === this.cleVue && this.charger(cle, titre, essai + 1), 2000);
+        return;
+      }
+      const synchro = lireLrc(paroles?.synchro);
+      this.lignes = synchro.map((l) => ({ a: l.a, p: el("p", "", l.texte || "♪") }));
+      this.ligneIci = undefined;
+      this.paroles.scrollTop = 0;
+      this.paroles.classList.toggle("fixes", !synchro.length);
+      this.paroles.replaceChildren(...(synchro.length ? this.lignes.map((l) => l.p)
+        : paroles?.texte ? paroles.texte.split(/\r?\n/).map((t) => el("p", "", t || " ")) : vide(paroles ? tr("Pas de paroles pour ce titre.") : tr("Paroles indisponibles."))));
+      this.defiler();
+    }
+    /* la ligne chantée s'allume et reste au milieu */
+    defiler() {
+      if (!this.vue?.open || !this.lignes?.length || this.paroles.hidden) return;
+      const position = this.position() + 0.3;
+      let ici = -1;
+      while (ici + 1 < this.lignes.length && this.lignes[ici + 1].a <= position) ici++;
+      if (ici === this.ligneIci) return;
+      this.ligneIci = ici;
+      this.lignes.forEach((l, i) => l.p.classList.toggle("ici", i === ici));
+      if (Date.now() - (this.main ?? 0) < 5000) return;
+      const p = this.lignes[Math.max(ici, 0)].p;
+      this.paroles.scrollTo({ top: p.offsetTop - (this.paroles.clientHeight - p.offsetHeight) / 2, behavior: "smooth" });
+    }
+    sauter(position) {
+      this.glisse = false;
+      this.saut = { position, a: Date.now(), avant: this._hass.states[this.lecteur]?.attributes.media_position_updated_at };
+      this._hass.callService("media_player", "media_seek", { entity_id: this.lecteur, seek_position: position });
+      this.avancer();
     }
     preparerIci() {
       preparer(this._hass).then((moi) => {
@@ -312,19 +541,21 @@ import { tr } from "./langue.js";
       this.cours.hidden = !a.media_title || !["playing", "paused", "buffering"].includes(e.state);
       this.titre.textContent = a.media_title ?? "";
       this.artiste.textContent = a.media_artist ?? "";
+      const vignette = a.entity_picture ? `url(${JSON.stringify(this._hass.hassUrl?.(a.entity_picture) ?? a.entity_picture)})` : "";
+      this.mini.hidden = !vignette;
+      if (vignette !== this.vignette) this.mini.style.backgroundImage = this.vignette = vignette;
       /* pendant la lecture, le choix du lecteur rejoint le bandeau : on voit où ça joue */
       if (this.cours.hidden) { if (this.etiquette.parentNode === this.cours) this.cours.before(this.etiquette); }
       else if (this.etiquette.parentNode !== this.cours) this.cours.prepend(this.etiquette);
+      this.barre.classList.toggle("joue", e?.state === "playing");
       this.avancer();
       if (!this.cours.hidden && e.state === "playing") this.horloge ??= setInterval(() => this.avancer(), 500);
       else this.arreterHorloge();
     }
     arreterHorloge() { clearInterval(this.horloge); this.horloge = undefined; }
-    avancer() {
+    position() {
       const e = this._hass.states[this.lecteur];
       const a = e?.attributes ?? {};
-      this.temps.hidden = !(a.media_duration > 0);
-      if (this.temps.hidden || this.glisse) return;
       const joue = e.state === "playing";
       const depuis = (t) => Math.max(0, (Date.now() - t) / 1000);
       let position = (a.media_position ?? 0) + (joue && a.media_position_updated_at ? depuis(new Date(a.media_position_updated_at).getTime()) : 0);
@@ -336,12 +567,22 @@ import { tr } from "./langue.js";
         if ((this.moi.lecteur.scheduler?.measureBufferedPlaybackRunwaySec?.() ?? 1) > 0) this.moi.entendu = a.media_title;
         if (joue && this.moi.entendu !== a.media_title) position = 0;
       }
-      position = Math.min(position, a.media_duration);
-      this.barre.max = Math.round(a.media_duration);
-      this.barre.value = Math.round(position);
-      this.barre.disabled = !(a.supported_features & 2);
-      this.ecoule.textContent = duree(position);
-      this.total.textContent = duree(a.media_duration);
+      return Math.min(position, a.media_duration || position);
+    }
+    avancer() {
+      const a = this._hass.states[this.lecteur]?.attributes ?? {};
+      this.temps.hidden = !(a.media_duration > 0);
+      if (this.vue) this.vueBarre.parentNode.hidden = this.temps.hidden;
+      this.majVue();
+      if (this.temps.hidden || this.glisse) return;
+      const position = this.position();
+      for (const [barre, ecoule, total] of [[this.barre, this.ecoule, this.total], [this.vueBarre, this.vueEcoule, this.vueTotal]]) {
+        barre.max = Math.round(a.media_duration);
+        barre.value = Math.round(position);
+        barre.disabled = !(a.supported_features & 2);
+        ecoule.textContent = duree(position);
+        total.textContent = duree(a.media_duration);
+      }
     }
     dire(texte) { this.message.textContent = texte; this.message.hidden = !texte; }
     async chercher(force) {
@@ -365,7 +606,7 @@ import { tr } from "./langue.js";
         this.dire(this.tous.length ? tr("La recherche n’a pas abouti. Réessaie.") : tr("Aucun lecteur Music Assistant disponible."));
       }
     }
-    disconnectedCallback() { this.arreter(); this.arreterHorloge(); }
+    disconnectedCallback() { this.vue?.close(); this.arreter(); this.arreterHorloge(); }
     /* dictée : le son du micro part vers la reconnaissance vocale de Home Assistant (pipeline préféré) */
     async ecouter() {
       if (this.ecoute) { this.finDeParole(); return; } // deuxième toucher : « j'ai fini »

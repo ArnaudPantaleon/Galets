@@ -156,6 +156,8 @@ import { vague, LECTEUR } from "./galets.js";
     if (bureau) bureau.pcs = config.pc ? [config.pc].flat() : Object.keys(hass.states).filter((id) => /^(media_player|device_tracker)\.(pc|.*_pc|9070xt|desktop.*)$/.test(id));
     return pieces.sort((a, b) => a.niveau - b.niveau || RANG.indexOf(a.type) - RANG.indexOf(b.type) || a.nom.localeCompare(b.nom)).slice(0, 16);
   };
+  /* l'éditeur de la carte a besoin des mêmes pièces que la carte */
+  window.galetsPieces = lirePieces;
   const lireVelux = (hass, config) => (config.velux ?? Object.keys(hass.states).filter((id) => {
     const s = hass.states[id], nom = `${id} ${s.attributes.friendly_name ?? ""}`.toLowerCase();
     return (id.startsWith("cover.") && (s.attributes.device_class === "window" || /velux/.test(nom))) || (id.startsWith("binary_sensor.") && /velux/.test(nom));

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.10
+
+### Added
+- Music card: artwork of the current track, and a full screen player with large artwork, controls, volume, synced lyrics and the upcoming titles.
+
+### Changed
+- Music card: track position and volume use the Liquid Galet slider.
+- Light order is now set room by room: each room with several lights has its own pre-filled list to drag.
+
 ## 0.8.9
 
 ### Added

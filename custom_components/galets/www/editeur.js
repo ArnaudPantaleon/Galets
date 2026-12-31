@@ -43,8 +43,12 @@ import { tr } from "./langue.js";
         { name: "garage", label: tr("Garages à part (sans pièce dans Home Assistant)"), selector: { number: { min: 0, max: 3, mode: "box" } } }, ent("porte_garage", tr("Portes de garage (capteurs ou commandes)"), ["cover", "binary_sensor"], true),
         ent("portail", tr("Portail de l’allée (capteur ou commande)"), ["cover", "binary_sensor"]),
         { name: "chiens", label: tr("Chiens dans l’entrée"), selector: { number: { min: 0, max: 2, mode: "box" } } },
-        ent("pc", tr("Ordinateurs du bureau"), ["media_player", "device_tracker", "input_boolean"], true),
-        { name: "ordre_lumieres", label: tr("Ordre des boutons de lumière (glisser pour ranger)"), selector: { entity: { domain: ["light", "switch"], multiple: true, reorder: true } } }] },
+        ent("pc", tr("Ordinateurs du bureau"), ["media_player", "device_tracker", "input_boolean"], true)],
+      /* une liste à ranger pour chaque pièce qui a plusieurs lumières, déjà remplie */
+      pieces: (hass, config) => (window.galetsPieces?.(hass, config) ?? []).filter((p) => p.eclairage.length > 1),
+      champsPieces(pieces) {
+        return pieces.map((p) => ({ name: `ordre__${p.zone}`, label: `${tr("Ordre des lumières (glisser)")} : ${p.nom}`, selector: { entity: { include_entities: [...p.eclairage], multiple: true, reorder: true } } }));
+      } },
     "galets-minuteur": { nom: tr("Minuteur"), champs: [ent("entity", tr("Minuteur"), "timer"), txt("name", tr("Nom")), ent("oeuf", tr("Cuisson des œufs (liste : aucun, coque, mollet, dur, poche)"), "input_select")], stub: (h) => ({ entity: premier(h, "timer") }) },
     "galets-decheterie": { nom: tr("Déchèterie"), champs: [txt("nom", tr("Nom")), txt("ete_matin", tr("Été, matin (09:30-12:30)")), txt("ete_apresmidi", tr("Été, après-midi")),
         txt("hiver_matin", tr("Hiver, matin")), txt("hiver_apresmidi", tr("Hiver, après-midi")), nb("debut_ete", tr("Premier mois d’été (1-12)"), 1, 12), nb("fin_ete", tr("Dernier mois d’été (1-12)"), 1, 12),
@@ -78,14 +82,33 @@ import { tr } from "./langue.js";
             if (vide || (!(champ.name in this._config) && JSON.stringify(v) === JSON.stringify(defaut))) delete config[champ.name];
             else config[champ.name] = v;
           }
+          if (carte.pieces) {
+            const sans = { ...config };
+            delete sans.ordre_lumieres;
+            const defaut = carte.pieces(this._hass, sans), choisi = carte.pieces(this._hass, config);
+            const listes = choisi.map((p) => {
+              const v = valeur[`ordre__${p.zone}`] ?? p.eclairage;
+              return [...v, ...p.eclairage.filter((id) => !v.includes(id))];
+            });
+            const change = choisi.some((p, i) => JSON.stringify(listes[i]) !== JSON.stringify(defaut.find((d) => d.zone === p.zone)?.eclairage));
+            if (change) config.ordre_lumieres = listes.flat();
+            else delete config.ordre_lumieres;
+          }
           this._config = config;
           this.dispatchEvent(new CustomEvent("config-changed", { bubbles: true, composed: true, detail: { config } }));
         });
         this.append(this.form);
       }
       this.form.hass = this._hass;
-      this.form.schema = carte.champs;
-      this.form.data = carte.lire ? carte.lire(this._config) : { ...carte.defauts, ...this._config };
+      const pieces = carte.pieces?.(this._hass, this._config) ?? [];
+      /* le même schéma tant que les pièces ne changent pas, sinon le glisser serait interrompu */
+      const cle = JSON.stringify([type, pieces.map((p) => [p.zone, p.nom, [...p.eclairage].sort()])]);
+      if (cle !== this._cle) {
+        this._cle = cle;
+        this.form.schema = pieces.length ? [...carte.champs, ...carte.champsPieces(pieces)] : carte.champs;
+      }
+      const ordres = Object.fromEntries(pieces.map((p) => [`ordre__${p.zone}`, p.eclairage]));
+      this.form.data = { ...(carte.lire ? carte.lire(this._config) : { ...carte.defauts, ...this._config }), ...ordres };
     }
   }
   if (!customElements.get("galets-editeur")) customElements.define("galets-editeur", GaletsEditeur);
