@@ -5,6 +5,9 @@
 - Lighter animations: snow drawn at 30 frames per second, background glows and card icons move in small steps.
 - Disarming the alarm from its card now takes two taps.
 - The egg chosen on the kitchen timer survives a page reload, even without a helper.
+- A restart no longer resets the "left open for 10 minutes" reminder, repeats the "empty home" or "cold room" alerts, or disables the "Arm" button of a notification.
+- The 18:07 and 19:00 summaries missed while Home Assistant was off are sent after it starts.
+- A kitchen timer that ends while the page reloads still rings on screen.
 
 ## 0.6.3
 

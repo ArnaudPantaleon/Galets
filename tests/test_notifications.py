@@ -311,3 +311,76 @@ async def test_every_custom_alert_can_be_turned_off(hass, home, hass_ws_client):
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": "galets/notifications/set", "choice": {"key": key, "value": False}})
     assert (await client.receive_json())["success"]
+
+
+async def restart(h):
+    assert await h.hass.config_entries.async_reload(h.entry.entry_id)
+    await h.hass.async_block_till_done()
+    h.prefs = h.entry.runtime_data.notifier.preferences
+
+
+async def test_restart_keeps_the_open_reminder(hass, home, freezer):
+    home.sensor("binary_sensor.porte", "door", device="Porte")
+    await launch(home)
+    home.prefs.set_choice(home.alice.id, "tout", True)
+    home.sensor("binary_sensor.porte", "door", "on"); await home.settle()
+    freezer.tick(400)
+    hass.states.async_remove("binary_sensor.porte"); await hass.async_block_till_done()
+    home.sensor("binary_sensor.porte", "door", "on")
+    hass.states.async_set("binary_sensor.porte", "unavailable")
+    await restart(home)
+    await home.settle()
+    # reported again after the start: the wait goes on where it was
+    home.sensor("binary_sensor.porte", "door", "on"); await home.settle()
+    freezer.tick(601); async_fire_time_changed(hass)
+    assert len(await home.settle()) == 1
+    await restart(home)
+    freezer.tick(601); async_fire_time_changed(hass)
+    assert await home.settle() == []  # said once only
+
+
+async def test_restart_keeps_empty_home_and_arm_button(hass, home, freezer):
+    hass.states.async_set("alarm_control_panel.maison", "disarmed")
+    await launch(home)
+    hass.states.async_set("zone.home", "2")
+    home.prefs.set_choice(home.alice.id, "tout", True)
+    armed = async_mock_service(hass, "alarm_control_panel", "alarm_arm_away")
+    hass.states.async_set("zone.home", "0"); await home.settle()
+    freezer.tick(301); async_fire_time_changed(hass); await home.settle()
+    action = home.last[0].data["data"]["actions"][0]["action"]
+    await restart(home)
+    freezer.tick(301); async_fire_time_changed(hass)
+    assert await home.settle() == []  # not repeated
+    hass.bus.async_fire("mobile_app_notification_action", {"action": action}); await home.settle()
+    assert len(armed) == 1
+
+
+async def test_restart_keeps_cold_alert_quiet(hass, home, freezer):
+    hass.states.async_set("sensor.salon", "14", {"device_class": "temperature", "unit_of_measurement": "°C"})
+    await launch(home, temperature_sensors=["sensor.salon"])
+    home.prefs.set_choice(home.alice.id, "tout", True)
+    freezer.tick(1801); async_fire_time_changed(hass)
+    assert len(await home.settle()) == 1
+    await restart(home)
+    freezer.tick(1801); async_fire_time_changed(hass)
+    assert await home.settle() == []
+
+
+async def test_missed_battery_summary_is_sent_after_a_start(hass, home, freezer):
+    base = dt_util.now().replace(hour=12, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    freezer.move_to(base)
+    home.sensor("sensor.pile", "battery", "10")
+    await launch(home)
+    home.prefs.set_choice(home.alice.id, "tout", True)
+    await home.settle()
+    assert await hass.config_entries.async_unload(home.entry.entry_id)
+    freezer.move_to(base.replace(hour=20))  # off at 18:07
+    assert await hass.config_entries.async_setup(home.entry.entry_id)
+    await hass.async_block_till_done()
+    home.prefs = home.entry.runtime_data.notifier.preferences
+    assert await home.settle() == []
+    freezer.tick(121); async_fire_time_changed(hass)
+    assert [x[1] for x in await home.settle()] == ["Piles faibles"]
+    await restart(home)
+    freezer.tick(121); async_fire_time_changed(hass)
+    assert await home.settle() == []

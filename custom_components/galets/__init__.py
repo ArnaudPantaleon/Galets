@@ -9,6 +9,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
@@ -67,6 +68,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GaletsConfigEntry) -> bo
     notifier = Notifier(
         hass, entry, preferences, lambda: battery_threshold(hass, entry)
     )
+    await notifier.async_load()
     entry.runtime_data = GaletsData(hass.data[DOMAIN], notifier)
     settings = {**entry.data, **entry.options}
 
@@ -93,6 +95,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: GaletsConfigEntry) -> b
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     await entry.runtime_data.notifier.preferences.async_flush()
+    await entry.runtime_data.notifier.async_flush()
     remove_extra_js_url(hass, entry.runtime_data.url)
     async_remove_dashboard(hass)
     return True
@@ -101,4 +104,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: GaletsConfigEntry) -> b
 async def async_remove_entry(hass: HomeAssistant, entry: GaletsConfigEntry) -> None:
     """Remove the theme file and the notification choices."""
     await Preferences(hass).async_erase()
+    await Store(hass, 1, f"{DOMAIN}.state").async_remove()
     await async_remove_themes(hass)

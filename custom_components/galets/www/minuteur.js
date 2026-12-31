@@ -264,6 +264,9 @@ import { tr, LIEU } from "./langue.js";
       this.noter(cle);
       this.appeler("start", { duration: OEUFS[cle].min * 60 });
     }
+    /* l'heure de fin attendue est gardée sur l'appareil : un minuteur fini pendant un rechargement sonne quand même */
+    finGardee() { try { return Number(localStorage.getItem(`galets_fin_${this.config.entity}`)) || null; } catch { return null; } }
+    garderFin(v) { try { if (v) localStorage.setItem(`galets_fin_${this.config.entity}`, v); else localStorage.removeItem(`galets_fin_${this.config.entity}`); } catch { /* stockage refusé */ } }
     appeler(service, data = {}) { if (this.alarme) this.acquitter(); return this._hass.callService("timer", service, { entity_id: this.config.entity, ...data }); }
     reste() {
       const s = this._hass.states[this.config.entity];
@@ -273,6 +276,7 @@ import { tr, LIEU } from "./langue.js";
     }
     /* Arrêter ou Reporter : toutes les copies se taisent, ici et (avec le bouton partagé) sur les autres écrans et la notification */
     acquitter() {
+      this.garderFin(null);
       [...SONNENT].forEach((c) => { c.taire(); c.dessiner(); });
       if (this.config.arret) this._hass.callService("input_button", "press", { entity_id: this.config.arret });
     }
@@ -367,7 +371,7 @@ import { tr, LIEU } from "./langue.js";
         this.appeler("start", { duration: duree });
       }, "fort");
       this.plus = bouton("+ 1", () => this.ajouter(60));
-      this.stop = bouton(tr("Annuler"), () => { this.fin = null; this.appeler("cancel"); });
+      this.stop = bouton(tr("Annuler"), () => { this.fin = null; this.garderFin(null); this.appeler("cancel"); });
       actions.append(this.moins, this.principal, this.plus, this.stop);
       carte.append(haut, onglets, this.scene, this.reveil, this.temps, barre, this.conseil, choix, this.oeufs, actions);
       this.cadre.append(carte);
@@ -381,14 +385,21 @@ import { tr, LIEU } from "./langue.js";
       const etat = s.state, reste = this.reste();
       /* quelqu'un a arrêté la sonnerie sur un autre écran */
       const arret = this._hass.states[this.config.arret]?.state;
-      if (this.alarme && this.vuArret !== undefined && arret !== this.vuArret) this.taire();
+      if (this.alarme && this.vuArret !== undefined && arret !== this.vuArret) { this.garderFin(null); this.taire(); }
       this.vuArret = arret;
       if (etat === "active" && this.alarme && new Date(s.attributes.finishes_at).getTime() > Date.now() + 3000) this.taire();
-      if (etat === "active") this.fin = new Date(s.attributes.finishes_at).getTime();
-      else if (etat === "paused") this.fin = null;
+      if (this.fin === undefined) {
+        const garde = this.finGardee();
+        /* au-delà de dix minutes, on ne sonne plus */
+        this.fin = garde && Date.now() - garde < 600000 ? garde : null;
+      }
+      if (etat === "active") { this.fin = new Date(s.attributes.finishes_at).getTime(); this.garderFin(this.fin); }
+      else if (etat === "paused") { this.fin = null; this.garderFin(null); }
       else if (this.fin) {
-        /* repos : terminé si le changement date de l'heure prévue, sinon annulé avant la fin */
-        if (new Date(s.last_changed).getTime() >= this.fin - 1500) this.sonner();
+        /* repos : terminé si le changement date de l'heure prévue, sinon annulé avant la fin ;
+           et pas si la sonnerie a déjà été arrêtée ailleurs */
+        if (new Date(s.last_changed).getTime() >= this.fin - 1500 && !(Date.parse(arret) >= this.fin)) this.sonner();
+        else this.garderFin(null);
         this.fin = null;
       }
       const duree = secondes(s.attributes.duration), repos = etat === "idle";

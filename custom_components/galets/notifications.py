@@ -41,6 +41,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
@@ -70,6 +71,9 @@ OPEN_TOO_LONG = 600
 COLD_TOO_LONG = 1800
 EMPTY_FOR = 300
 CALENDAR_PERIOD = 15
+CATCH_UP_AFTER = 120  # seconds, for sensors and calendars to be there after a start
+# The daily summaries: remembered name and time of day.
+DAILY = {"batteries": (18, 7), "day_before": (19, 0)}
 RING_IS_RECENT = timedelta(seconds=30)
 
 URGENT = {"priority": "high", "importance": "high", "ttl": 0}
@@ -143,12 +147,56 @@ class Notifier:
         self._cold: set[str] = set()
         self._arm_action: str | None = None
         self._rings: dict[str, str] = {}
+        # What a restart must not forget, see _memory.
+        self._store: Store[dict[str, Any]] = Store(
+            hass, 1, f"{DOMAIN}.state", private=True
+        )
+        self._opened: dict[str, dict[str, Any]] = {}
+        self._done: dict[str, str] = {}
         self._temperatures = {
             **dict.fromkeys(
                 self._options.get(CONF_TEMPERATURE_SENSORS, []), COLD_LIMIT
             ),
             **dict.fromkeys(self._options.get(CONF_COOL_SENSORS, []), COOL_LIMIT),
         }
+
+    # --- memory ---
+
+    async def async_load(self) -> None:
+        """Read what was going on before the restart."""
+        data = await self._store.async_load() or {}
+        opened, done = data.get("opened"), data.get("done")
+        cold, arm = data.get("cold"), data.get("arm")
+        self._opened = {
+            k: v
+            for k, v in (opened if isinstance(opened, dict) else {}).items()
+            if isinstance(v, dict) and dt_util.parse_datetime(str(v.get("since")))
+        }
+        self._done = {
+            str(k): str(v)
+            for k, v in (done if isinstance(done, dict) else {}).items()
+        }
+        self._cold = {
+            e for e in (cold if isinstance(cold, list) else []) if e in self._temperatures
+        }
+        self._arm_action = arm if isinstance(arm, str) else None
+
+    async def async_flush(self) -> None:
+        """Write pending changes now."""
+        await self._store.async_save(self._memory())
+
+    @callback
+    def _memory(self) -> dict[str, Any]:
+        return {
+            "opened": self._opened,
+            "done": self._done,
+            "cold": sorted(self._cold),
+            "arm": self._arm_action,
+        }
+
+    @callback
+    def _remember(self) -> None:
+        self._store.async_delay_save(self._memory, 1)
 
     # --- start and stop ---
 
@@ -181,22 +229,71 @@ class Notifier:
     @callback
     def _resume(self, _hass: HomeAssistant) -> None:
         """Take up again what a restart or a change of options interrupted."""
-        now = dt_util.utcnow()
         for state in self.hass.states.async_all("binary_sensor"):
-            if (
-                state.state == STATE_ON
-                and state.attributes.get(ATTR_DEVICE_CLASS) in OPENINGS
-                and not self._hidden(state.entity_id)
-            ):
-                left = OPEN_TOO_LONG - (now - state.last_changed).total_seconds()
-                if left > 0:
-                    self._watch_open(state, left)
+            if state.state not in NOT_A_STATE:
+                self._resume_open(state)
+        self._catch_up()
         if zone := self.hass.states.get("zone.home"):
             self._presence(zone)
         if self._options.get(CONF_CALENDARS):
             local = dt_util.now()
             left_minutes = CALENDAR_PERIOD - local.minute % CALENDAR_PERIOD
             self._task(self._appointments(local, left_minutes), "appointments")
+
+    @callback
+    def _resume_open(self, state: State) -> None:
+        """Go on waiting for an opening first seen after a start."""
+        entity_id = state.entity_id
+        if state.attributes.get(ATTR_DEVICE_CLASS) not in OPENINGS:
+            return
+        if state.state != STATE_ON:
+            if self._opened.pop(entity_id, None):
+                self._remember()
+            return
+        if self._hidden(entity_id):
+            return
+        now = dt_util.utcnow()
+        known = self._opened.get(entity_id)
+        if known:
+            since = dt_util.parse_datetime(known["since"]) or state.last_changed
+            left = OPEN_TOO_LONG - (now - since).total_seconds()
+            if not known.get("warned"):
+                self._watch_open(state, max(left, 0))
+        elif (left := OPEN_TOO_LONG - (now - state.last_changed).total_seconds()) > 0:
+            self._opened[entity_id] = {"since": state.last_changed.isoformat()}
+            self._remember()
+            self._watch_open(state, left)
+
+    @callback
+    def _catch_up(self) -> None:
+        """Send the daily summaries missed while Home Assistant was off."""
+        now = dt_util.now()
+        today = now.date().isoformat()
+        missed: list[str] = []
+        for name, time in DAILY.items():
+            past = (now.hour, now.minute) >= time
+            if name not in self._done:  # first run: nothing was missed
+                self._done[name] = today if past else ""
+                self._remember()
+            elif past and self._done[name] != today:
+                missed.append(name)
+        if not missed:
+            return
+
+        @callback
+        def send() -> None:
+            current = dt_util.now()
+            for name in missed:
+                if self._done.get(name) == current.date().isoformat():
+                    continue
+                if name == "batteries":
+                    self._task(self._batteries(current), name)
+                elif self._options.get(CONF_CALENDARS) or self._options.get(
+                    CONF_TRASH_CALENDAR
+                ):
+                    self._task(self._day_before(current), name)
+
+        self._later("catch up", CATCH_UP_AFTER, send)
 
     @callback
     def _cancel_timers(self) -> None:
@@ -476,6 +573,8 @@ class Notifier:
         if state is None:
             self._last.pop(entity_id, None)
             self._stop_timer(f"open {entity_id}")
+            if self._opened.pop(entity_id, None):
+                self._remember()
             return
         if entity_id == "zone.home":
             self._presence(state)
@@ -487,7 +586,10 @@ class Notifier:
             # Compared with the last real state: a short disconnection is not an opening.
             before = self._last.get(entity_id)
             self._last[entity_id] = state.state
-            if before is not None and before != state.state:
+            if before is None:
+                if state.domain == "binary_sensor":
+                    self._resume_open(state)
+            elif before != state.state:
                 self._sensor(state)
 
     @callback
@@ -534,13 +636,19 @@ class Notifier:
 
     @callback
     def _watch_open(self, state: State, delay: float) -> None:
-        self._later(
-            f"open {state.entity_id}",
-            delay,
-            lambda: self._send_opening(
+        @callback
+        def warn() -> None:
+            current = self.hass.states.get(state.entity_id)
+            if current and current.state == STATE_OFF:
+                return
+            if known := self._opened.get(state.entity_id):
+                known["warned"] = True
+                self._remember()
+            self._send_opening(
                 state, "10min", "left_open_title", self._t("left_open")
-            ),
-        )
+            )
+
+        self._later(f"open {state.entity_id}", delay, warn)
 
     @callback
     def _opening(self, state: State) -> None:
@@ -549,9 +657,13 @@ class Notifier:
             self._send_opening(
                 state, "ouvre", "opened_title", self._t("opened", time=time)
             )
+            self._opened[state.entity_id] = {"since": dt_util.utcnow().isoformat()}
+            self._remember()
             self._watch_open(state, OPEN_TOO_LONG)
         elif state.state == STATE_OFF:
             self._stop_timer(f"open {state.entity_id}")
+            if self._opened.pop(state.entity_id, None):
+                self._remember()
             self._send_opening(
                 state, "ferme", "closed_title", self._t("closed", time=time)
             )
@@ -654,7 +766,9 @@ class Notifier:
         name = f"cold {entity_id}"
         if value >= limit:
             self._stop_timer(name)
-            self._cold.discard(entity_id)
+            if entity_id in self._cold:
+                self._cold.discard(entity_id)
+                self._remember()
         elif entity_id not in self._cold and name not in self._timers:
             self._later(name, COLD_TOO_LONG, lambda: self._send_cold(entity_id))
 
@@ -664,6 +778,7 @@ class Notifier:
         if not state or _celsius(state) is None:
             return  # out of reach for now: its next value starts a new wait
         self._cold.add(entity_id)
+        self._remember()
         _, name = self._describe(state)
         unit = state.attributes.get("unit_of_measurement", "")
         self._task(
@@ -694,6 +809,7 @@ class Notifier:
             self._stop_timer("empty")
             if self._arm_action:
                 self._arm_action = None
+                self._remember()
                 self._task(self._clear("galets-vide"), "clear")
         elif "empty" not in self._timers and not self._arm_action:
             self._later("empty", EMPTY_FOR, lambda: self._task(self._empty(), "empty"))
@@ -709,6 +825,7 @@ class Notifier:
         }
         # An unguessable, single-use action: nothing else can arm the alarm.
         self._arm_action = f"GALETS_ARMER_{secrets.token_hex(16)}"
+        self._remember()
         if not (
             alarm.attributes.get("code_format")
             and alarm.attributes.get("code_arm_required")
@@ -731,6 +848,7 @@ class Notifier:
         if not self._arm_action or action != self._arm_action:
             return
         self._arm_action = None
+        self._remember()
         alarm = self.alarm()
         zone = self.hass.states.get("zone.home")
         if not alarm or alarm.state != "disarmed" or not zone or zone.state != "0":
@@ -766,6 +884,8 @@ class Notifier:
 
     async def _batteries(self, _now: datetime) -> None:
         """Daily summary of the low batteries."""
+        self._done["batteries"] = dt_util.as_local(_now).date().isoformat()
+        self._remember()
         registry = er.async_get(self.hass)
         threshold = self._threshold()
         low: dict[str, tuple[str, str]] = {}
@@ -865,6 +985,8 @@ class Notifier:
 
     async def _day_before(self, now: datetime) -> None:
         """At 19:00, announce the all-day events of tomorrow."""
+        self._done["day_before"] = dt_util.as_local(now).date().isoformat()
+        self._remember()
         tomorrow: date = dt_util.as_local(now).date() + timedelta(days=1)
         start = dt_util.start_of_local_day(tomorrow)
         end = dt_util.start_of_local_day(tomorrow + timedelta(days=1))
