@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- New heating card for connected radiators (climate entities): six animated designs, target temperature with buttons or by sliding on the drawing, modes and presets.
+
 ## 0.6.6
 
 - The kitchen timer card works without setup: it uses the first timer of the home, or creates one by itself.

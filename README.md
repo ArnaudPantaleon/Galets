@@ -83,6 +83,7 @@ Chacun choisit ses alertes, depuis son propre compte :
 | Maison vide | Tout le monde est parti sans armer l'alarme : un bouton l'arme |
 | Piles, sabotage, pièces froides | Avant que cela devienne un problème |
 | Agenda, poubelles, minuteurs | Au bon moment, avec des mots à ignorer |
+| Chauffage | Six radiateurs animés au choix, réglage aux boutons ou en glissant le doigt |
 
 **Les alertes sont activées pour tout le monde dès l'installation.** Chacun coupe celles qu'il ne veut pas, ou toutes d'un coup. Pour les recevoir, le téléphone doit avoir l'application Home Assistant et être associé à la personne dans **Paramètres > Personnes**.
 
