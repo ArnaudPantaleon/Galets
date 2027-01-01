@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.14
+
+### Changed
+- House card: lights now have three sliders: brightness, white (warm to cool) and colour. White-only lamps get the white slider too.
+
+### Fixed
+- House card: whites are sent as a colour temperature instead of a colour, so lamps reach their full brightness in white.
+
 ## 0.8.13
 
 ### Added
