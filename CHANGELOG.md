@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.16
+
+### Fixed
+- Music card: in the full screen player, the close button no longer sits under the phone's status bar.
+- Cameras: full screen buttons also stay clear of the phone's system bars.
+
 ## 0.8.15
 
 ### Changed

@@ -124,10 +124,13 @@ import { vague, LECTEUR } from "./galets.js";
     .cours .mini{flex:none;width:52px;height:52px;border-radius:16px 10px 14px 12px;background:center/cover;cursor:pointer}
     .cours .mini[hidden]{display:none}
     .cours .mini:not([hidden])+.texte{padding-left:0}
-    dialog{box-sizing:border-box;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;color:#fff;background:#14141a;overflow:hidden}
+    dialog{box-sizing:border-box;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;color:#fff;background:#14141a;overflow:hidden;
+      /* barre d'état, caméra et barre de gestes du téléphone : l'application Home Assistant donne leur taille, sinon le navigateur */
+      --haut:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--bas:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
+      --gauche:var(--safe-area-inset-left,env(safe-area-inset-left,0px));--droite:var(--safe-area-inset-right,env(safe-area-inset-right,0px))}
     .fond{position:absolute;inset:-60px;background:center/cover;filter:blur(48px) brightness(.42) saturate(150%)}
-    .vue{position:relative;box-sizing:border-box;height:100%;display:grid;gap:24px;padding:24px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-    .fermer{position:absolute;z-index:1;top:16px;right:16px}
+    .vue{position:relative;box-sizing:border-box;height:100%;display:grid;gap:24px;--bord:24px;padding:calc(var(--bord) + var(--haut)) calc(var(--bord) + var(--droite)) calc(var(--bord) + var(--bas)) calc(var(--bord) + var(--gauche));grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    .fermer{position:absolute;z-index:1;top:calc(16px + var(--haut));right:calc(16px + var(--droite))}
     .gauche{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:0;text-align:center}
     .pochette{flex:0 1 auto;width:min(100%,52vh);min-height:0;aspect-ratio:1;border-radius:36px 20px 32px 24px;background:rgba(255,255,255,.08) center/cover;display:grid;place-items:center;--mdc-icon-size:96px;box-shadow:0 18px 50px rgba(0,0,0,.5)}
     .gauche>.noms{width:100%}.noms b{font-size:26px}.noms small{font-size:18px}
@@ -148,7 +151,7 @@ import { vague, LECTEUR } from "./galets.js";
     .suivants .r{margin-bottom:8px;width:100%;border:0;text-align:left;cursor:pointer}
     .suivants .r[data-etat]{animation:attente 1s ease-in-out infinite}
     @keyframes attente{50%{opacity:.5}}
-    @media (orientation:portrait){.vue{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:14px;padding:16px}
+    @media (orientation:portrait){.vue{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:14px;--bord:16px}
       .pochette{width:min(60%,24vh)}.droite{margin-top:0}.gauche{padding-top:40px;gap:8px}}
     @media (max-height:520px) and (orientation:landscape){.gauche{gap:6px}.pochette{width:min(100%,34vh)}.noms b{font-size:18px}.noms small{font-size:14px}.droite{margin-top:56px}}
     [hidden]{display:none!important}`;
