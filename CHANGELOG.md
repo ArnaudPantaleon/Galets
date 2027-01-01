@@ -4,6 +4,7 @@
 
 ### Added
 - Music card: pin a pasted YouTube Music link under a name (a personal mix, for example). Pins are shown first under "My playlists", are shared by all screens and survive restarts.
+- Music card: artist radio, from an artist in the search results or from the player for the artist playing.
 
 ## 0.8.12
 

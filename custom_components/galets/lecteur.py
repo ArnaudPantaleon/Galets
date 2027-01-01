@@ -104,6 +104,38 @@ async def ws_queue(
 
 @websocket_api.websocket_command(
     {
+        probatio.Required("type"): "galets/musique/artiste",
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_artist(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the first artist of the title playing, to start its radio."""
+    if not (found := _player(hass, connection, msg["entity_id"])):
+        connection.send_error(msg["id"], "not_found", "Not a Music Assistant player")
+        return
+    mass, player_id = found
+    try:
+        async with asyncio.timeout(20):
+            queue = await mass.player_queues.get_active_queue(player_id)
+            item = queue.current_item if queue else None
+            track = item.media_item if item else None
+            artists = getattr(track, "artists", None)
+            artist = (
+                {"uri": artists[0].uri, "name": artists[0].name} if artists else None
+            )
+    except Exception as err:  # noqa: BLE001 - whatever the server answers
+        connection.send_error(msg["id"], "unavailable", str(err))
+        return
+    connection.send_result(msg["id"], {"artiste": artist})
+
+
+@websocket_api.websocket_command(
+    {
         probatio.Required("type"): "galets/musique/paroles",
         probatio.Required("entity_id"): cv.entity_id,
     }
@@ -308,5 +340,6 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_play)
     websocket_api.async_register_command(hass, ws_mixes)
     websocket_api.async_register_command(hass, ws_pins)
+    websocket_api.async_register_command(hass, ws_artist)
     websocket_api.async_register_command(hass, ws_pin)
     websocket_api.async_register_command(hass, ws_unpin)

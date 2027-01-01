@@ -69,6 +69,18 @@ async def test_queue_and_lyrics(hass, hass_ws_client):
     assert (await client.receive_json())["success"]
     mass.player_queues.play_index.assert_awaited_with("q", "b")
 
+    async def artist():
+        await client.send_json_auto_id(
+            {"type": "galets/musique/artiste", "entity_id": player.entity_id}
+        )
+        return (await client.receive_json())["result"]["artiste"]
+
+    assert await artist() is None  # a title without a known artist
+    singer = MagicMock(uri="library://artist/7")
+    singer.name = "Les Galets"
+    track.artists = [singer]
+    assert await artist() == {"uri": "library://artist/7", "name": "Les Galets"}
+
     await client.send_json_auto_id(
         {"type": "galets/musique/mixes", "entity_id": player.entity_id}
     )
