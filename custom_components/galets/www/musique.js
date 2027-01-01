@@ -683,11 +683,24 @@ import { vague, LECTEUR } from "./galets.js";
         const reponse = await (await this.musique())("get_library", { media_type: "playlist", limit: 100, order_by: "name" });
         if (tour !== this.tour) return;
         this.montrer({ miennes: reponse?.items });
+        this.montrerMixes(tour);
       } catch {
         if (tour !== this.tour) return;
         this.listesOuvertes = false;
         this.dire(tr("La recherche n’a pas abouti. Réessaie."));
       }
+    }
+    /* les rangées « Mixés pour vous » de YouTube Music, quand le compte y est connecté ; elles arrivent après mes listes */
+    async montrerMixes(tour) {
+      const reponse = await this._hass.callWS({ type: "galets/musique/mixes", entity_id: this.lecteur || this.tous[0] }).catch(() => null);
+      if (tour !== this.tour || !reponse?.rangees?.length) return;
+      this.resultats.append(...reponse.rangees.map(({ nom, titres }) => {
+        const bloc = el("section", "mixes"), grille = el("div", "grille");
+        grille.append(...titres.map((m) => this.ligne(m)));
+        bloc.append(el("h3", "", nom), grille);
+        return bloc;
+      }));
+      this.dire("");
     }
     disconnectedCallback() { this.vue?.close(); this.arreter(); this.arreterHorloge(); }
     /* dictée : le son du micro part vers la reconnaissance vocale de Home Assistant (pipeline préféré) */

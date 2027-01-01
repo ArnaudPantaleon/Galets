@@ -17,6 +17,8 @@ from homeassistant.helpers import entity_registry as er
 
 MUSIC_ASSISTANT = "music_assistant"
 NEXT_ITEMS = 20
+MIX_ROWS = 4
+MIX_ITEMS = 24
 
 
 def _player(
@@ -161,9 +163,61 @@ async def ws_play(
     connection.send_result(msg["id"])
 
 
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "galets/musique/mixes",
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_mixes(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the rows YouTube Music proposes to this account (mixes first).
+
+    They only exist when the YouTube Music source is signed in.
+    """
+    if not (found := _player(hass, connection, msg["entity_id"])):
+        connection.send_error(msg["id"], "not_found", "Not a Music Assistant player")
+        return
+    mass = found[0]
+    rows = []
+    try:
+        async with asyncio.timeout(30):
+            folders = [
+                folder
+                for folder in await mass.music.recommendations()
+                if folder.provider.startswith("ytmusic")
+            ]
+            folders.sort(key=lambda folder: "mix" not in folder.name.lower())
+            for folder in folders[:MIX_ROWS]:
+                items = folder.items or await mass.music.recommendation_items(
+                    folder.provider, folder.item_id
+                )
+                titles = [
+                    {
+                        "name": item.name,
+                        "uri": item.uri,
+                        "media_type": str(item.media_type),
+                        "image": _image(item),
+                    }
+                    for item in items
+                    if str(item.media_type) != "folder"
+                ]
+                if titles:
+                    rows.append({"nom": folder.name, "titres": titles[:MIX_ITEMS]})
+    except Exception as err:  # noqa: BLE001 - whatever the server answers
+        connection.send_error(msg["id"], "unavailable", str(err))
+        return
+    connection.send_result(msg["id"], {"rangees": rows})
+
+
 @callback
 def async_register(hass: HomeAssistant) -> None:
     """Register the commands of the player view."""
     websocket_api.async_register_command(hass, ws_queue)
     websocket_api.async_register_command(hass, ws_lyrics)
     websocket_api.async_register_command(hass, ws_play)
+    websocket_api.async_register_command(hass, ws_mixes)

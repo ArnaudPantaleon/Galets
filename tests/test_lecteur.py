@@ -33,6 +33,14 @@ async def test_queue_and_lyrics(hass, hass_ws_client):
         ]
     )
     mass.player_queues.play_index = AsyncMock()
+    mix = NS(name="Supermix", uri="ytmusic://playlist/x", media_type="playlist", image=None)
+    mass.music.recommendations = AsyncMock(
+        return_value=[
+            NS(provider="library", item_id="a", name="Recent", items=[mix]),
+            NS(provider="ytmusic_free--1", item_id="m", name="Mixed for you", items=[]),
+        ]
+    )
+    mass.music.recommendation_items = AsyncMock(return_value=[mix])
     mass.send_command = AsyncMock(return_value=["words", "[00:01.00]words"])
     entry.runtime_data = NS(mass=mass)
     entry.mock_state(hass, ConfigEntryState.LOADED)
@@ -60,6 +68,13 @@ async def test_queue_and_lyrics(hass, hass_ws_client):
     )
     assert (await client.receive_json())["success"]
     mass.player_queues.play_index.assert_awaited_with("q", "b")
+
+    await client.send_json_auto_id(
+        {"type": "galets/musique/mixes", "entity_id": player.entity_id}
+    )
+    result = (await client.receive_json())["result"]
+    assert [row["nom"] for row in result["rangees"]] == ["Mixed for you"]
+    assert result["rangees"][0]["titres"][0]["uri"] == "ytmusic://playlist/x"
 
     await client.send_json_auto_id(
         {"type": "galets/musique/file", "entity_id": "media_player.other"}

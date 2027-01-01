@@ -3,7 +3,7 @@
 ## 0.8.12
 
 ### Added
-- Music card: a button shows all your playlists.
+- Music card: a button shows all your playlists, followed by the "Mixed for you" rows of YouTube Music when the account is signed in.
 - Music card: paste a YouTube Music link in the search field to play that playlist or track.
 
 ### Changed
