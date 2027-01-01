@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.12
+
+### Added
+- Music card: a button shows all your playlists.
+- Music card: paste a YouTube Music link in the search field to play that playlist or track.
+
+### Changed
+- Music search lists your own playlists apart from the community ones.
+
 ## 0.8.11
 
 ### Added

@@ -4,7 +4,23 @@ import { vague, LECTEUR } from "./galets.js";
 (() => {
   const SURFACES = (window.galetsSurfaces ??= new Set());
   const ICI = "ici"; // choix « Cet appareil »
-  const GROUPES = [["tracks", tr("Titres")], ["artists", tr("Artistes")], ["albums", tr("Albums")], ["playlists", tr("Listes de lecture")], ["radio", tr("Radios")]];
+  /* adresse YouTube Music (ou YouTube) collée dans la recherche : la liste ou le titre qu'elle désigne */
+  function lireAdresse(texte) {
+    let u;
+    try { u = new URL(/^https?:\/\//i.test(texte) ? texte : `https://${texte}`); } catch { return null; }
+    const hote = u.hostname.replace(/^(www|m|music)\./, "");
+    if (hote !== "youtube.com" && hote !== "youtu.be") return null;
+    const liste = u.searchParams.get("list") ?? /^\/browse\/VL([\w-]+)/.exec(u.pathname)?.[1];
+    const titre = u.searchParams.get("v") ?? (hote === "youtu.be" ? u.pathname.slice(1) : null);
+    const [type, id] = liste ? ["playlist", liste] : ["track", titre];
+    return /^[\w-]+$/.test(id ?? "") ? { media_type: type, id } : null;
+  }
+  /* l'adresse interne dépend du module installé : « YouTube Music » ou sa version sans compte, qui préfixe les listes de VL */
+  function adresseInterne(source, { media_type, id }) {
+    const vl = source.startsWith("ytmusic_free") && media_type === "playlist" && !id.startsWith("VL") ? "VL" : "";
+    return `${source}://${media_type}/${vl}${id}`;
+  }
+  const GROUPES = [["miennes", tr("Mes listes de lecture")], ["tracks", tr("Titres")], ["artists", tr("Artistes")], ["albums", tr("Albums")], ["playlists", tr("Listes de la communauté")], ["radio", tr("Radios")]];
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   /* curseur « Liquid Galet » : mêmes value, max, disabled et évènements input/change qu'un curseur natif */
   function curseur(nom, pas) {
@@ -297,7 +313,8 @@ import { vague, LECTEUR } from "./galets.js";
       form.addEventListener("submit", (e) => { e.preventDefault(); this.champ.blur(); this.chercher(true); });
       const effacer = this.bouton("rond", "mdi:close", tr("Effacer"), () => { this.arreter(); this.champ.value = ""; this.chercher(); });
       this.micro = this.bouton("rond micro", "mdi:microphone", tr("Dicter"), () => this.ecouter());
-      form.append(this.champ, effacer, this.micro);
+      this.boutonListes = this.bouton("rond", "mdi:playlist-music", tr("Mes listes de lecture"), () => this.mesListes());
+      form.append(this.champ, effacer, this.micro, this.boutonListes);
       this.choix = el("select");
       this.choix.setAttribute("aria-label", tr("Lecteur"));
       this.choix.addEventListener("change", () => {
@@ -604,20 +621,72 @@ import { vague, LECTEUR } from "./galets.js";
       const nom = this.champ.value.trim();
       if (!force && nom === this.dernier) return;
       this.dernier = nom;
+      this.listesOuvertes = false;
       const tour = (this.tour = (this.tour ?? 0) + 1);
       if (nom.length < 2) { this.resultats.replaceChildren(); this.dire(INVITE); return; }
+      const adresse = lireAdresse(nom);
+      if (adresse) {
+        /* pas de recherche : l'adresse se lit telle quelle, même si la liste n'apparaît nulle part */
+        this.resultats.replaceChildren();
+        this.dire(tr("Recherche…"));
+        const source = await this.sourceYoutube().catch(() => null);
+        if (tour !== this.tour) return;
+        if (!source) { this.dernier = undefined; this.dire(tr("YouTube Music n’est pas disponible dans Music Assistant.")); return; }
+        const ligne = this.ligne({ ...adresse, uri: adresseInterne(source, adresse), name: adresse.media_type === "playlist" ? tr("Lire la liste collée") : tr("Lire le titre collé") });
+        ligne.querySelector("small").textContent = "YouTube Music";
+        this.resultats.replaceChildren(ligne);
+        this.dire("");
+        return;
+      }
       this.dire(tr("Recherche…"));
       try {
-        const fiche = await this._hass.callWS({ type: "config/entity_registry/get", entity_id: this.lecteur || this.tous[0] });
-        const { response } = await this._hass.callWS({ type: "call_service", domain: "music_assistant", service: "search",
-          service_data: { config_entry_id: fiche.config_entry_id, name: nom, limit: 6 }, return_response: true });
+        const musique = await this.musique();
+        const [response, miennes] = await Promise.all([
+          musique("search", { name: nom, limit: 6 }),
+          musique("get_library", { media_type: "playlist", search: nom, limit: 12 }).then((r) => r?.items ?? [], () => []),
+        ]);
         if (tour !== this.tour) return; // une recherche plus récente est partie
-        this.montrer(response);
+        /* les listes de ta bibliothèque sont à part ; les autres viennent des services de musique */
+        const noms = new Set(miennes.map((m) => m.name));
+        this.montrer({ ...response, miennes, playlists: response?.playlists?.filter((m) => !m.uri?.startsWith("library://") && !noms.has(m.name)) });
       } catch (erreur) {
         if (tour !== this.tour) return;
         this.dernier = undefined;
         this.resultats.replaceChildren();
         this.dire(this.tous.length ? tr("La recherche n’a pas abouti. Réessaie.") : tr("Aucun lecteur Music Assistant disponible."));
+      }
+    }
+    /* un service Music Assistant du lecteur choisi, avec sa réponse */
+    async musique() {
+      const fiche = await this._hass.callWS({ type: "config/entity_registry/get", entity_id: this.lecteur || this.tous[0] });
+      return async (service, donnees) => (await this._hass.callWS({ type: "call_service", domain: "music_assistant", service,
+        service_data: { config_entry_id: fiche.config_entry_id, ...donnees }, return_response: true })).response;
+    }
+    /* le nom du module YouTube Music de ce Music Assistant, lu sur un résultat de recherche */
+    async sourceYoutube() {
+      if (this.youtube) return this.youtube;
+      const reponse = await (await this.musique())("search", { name: "music", media_type: ["track"], limit: 5 });
+      return (this.youtube = reponse?.tracks?.map((m) => m.uri?.split("://")[0]).find((s) => s?.startsWith("ytmusic")));
+    }
+    /* toutes mes listes sans rien écrire ; un second toucher les range */
+    async mesListes() {
+      clearTimeout(this.attente);
+      this.arreter();
+      this.champ.value = "";
+      this.dernier = "";
+      const tour = (this.tour = (this.tour ?? 0) + 1);
+      this.resultats.replaceChildren();
+      this.listesOuvertes = !this.listesOuvertes;
+      if (!this.listesOuvertes) { this.dire(INVITE); return; }
+      this.dire(tr("Recherche…"));
+      try {
+        const reponse = await (await this.musique())("get_library", { media_type: "playlist", limit: 100, order_by: "name" });
+        if (tour !== this.tour) return;
+        this.montrer({ miennes: reponse?.items });
+      } catch {
+        if (tour !== this.tour) return;
+        this.listesOuvertes = false;
+        this.dire(tr("La recherche n’a pas abouti. Réessaie."));
       }
     }
     disconnectedCallback() { this.vue?.close(); this.arreter(); this.arreterHorloge(); }
