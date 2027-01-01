@@ -81,3 +81,26 @@ async def test_queue_and_lyrics(hass, hass_ws_client):
     )
     assert (await client.receive_json())["error"]["code"] == "not_found"
     entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+
+async def test_pins(hass, hass_ws_client, hass_storage):
+    """A pasted link is kept under a name, renamed in place, then removed."""
+    await async_setup_component(hass, "websocket_api", {})
+    async_register(hass)
+    client = await hass_ws_client(hass)
+    mix = {"media_type": "playlist", "item": "RDTMAK5uy_abc-1"}
+
+    async def send(kind, **data):
+        await client.send_json_auto_id({"type": f"galets/musique/{kind}", **data})
+        return await client.receive_json()
+
+    assert (await send("epingles"))["result"] == {"epingles": []}
+    await send("epingler", name=" Discover ", **mix)
+    await send("epingler", name="Discoveries", **mix)
+    assert hass_storage["galets.musique"]["data"]["pins"] == [
+        {**mix, "name": "Discoveries"}
+    ]
+    assert not (await send("epingler", name="x", media_type="playlist", item="a/b"))[
+        "success"
+    ]
+    assert (await send("desepingler", **mix))["result"] == {"epingles": []}

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.13
+
+### Added
+- Music card: pin a pasted YouTube Music link under a name (a personal mix, for example). Pins are shown first under "My playlists", are shared by all screens and survive restarts.
+
 ## 0.8.12
 
 ### Added

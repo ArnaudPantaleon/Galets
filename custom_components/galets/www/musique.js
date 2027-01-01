@@ -100,6 +100,13 @@ import { vague, LECTEUR } from "./galets.js";
     b{font-size:14px}small{font-size:12px;opacity:.8}
     h3{margin:4px 4px 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;opacity:.8}
     .grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+    .epingle{display:flex;gap:4px;align-items:center;min-width:0}
+    .epingle>.r{flex:1;min-width:0}
+    .epingle .retirer{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:none;color:inherit;opacity:.6;cursor:pointer}
+    .epingle .retirer.sur{background:var(--error-color,#c0392b);color:#fff;opacity:1}
+    .epingler{display:flex;gap:8px;margin-top:8px;align-items:center}
+    .epingler input{flex:1;min-width:0;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--divider-color);background:none;color:inherit;font:inherit}
+    .epingler button{min-height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--primary-color);color:var(--text-primary-color,#fff);font:inherit;font-weight:600;cursor:pointer}
     .r{display:flex;align-items:center;gap:10px;min-width:0;padding:6px 10px 6px 6px;border-radius:18px;background:rgba(0,0,0,.3)}
     .r>div:last-child{flex:1;min-width:0}
     .r:active{transform:scale(.98)}
@@ -634,7 +641,7 @@ import { vague, LECTEUR } from "./galets.js";
         if (!source) { this.dernier = undefined; this.dire(tr("YouTube Music n’est pas disponible dans Music Assistant.")); return; }
         const ligne = this.ligne({ ...adresse, uri: adresseInterne(source, adresse), name: adresse.media_type === "playlist" ? tr("Lire la liste collée") : tr("Lire le titre collé") });
         ligne.querySelector("small").textContent = "YouTube Music";
-        this.resultats.replaceChildren(ligne);
+        this.resultats.replaceChildren(ligne, this.epinglage(adresse));
         this.dire("");
         return;
       }
@@ -683,12 +690,68 @@ import { vague, LECTEUR } from "./galets.js";
         const reponse = await (await this.musique())("get_library", { media_type: "playlist", limit: 100, order_by: "name" });
         if (tour !== this.tour) return;
         this.montrer({ miennes: reponse?.items });
+        this.montrerEpingles(tour);
         this.montrerMixes(tour);
       } catch {
         if (tour !== this.tour) return;
         this.listesOuvertes = false;
         this.dire(tr("La recherche n’a pas abouti. Réessaie."));
       }
+    }
+    /* un lien collé se garde sous un nom : l'adresse reste, le mix continue de changer chez YouTube */
+    epinglage(adresse) {
+      const zone = el("div", "epingler"), nom = el("input"), ok = el("button", "", tr("Épingler"));
+      nom.maxLength = 80;
+      nom.placeholder = tr("Nom à donner, ex. Mix découvertes");
+      nom.setAttribute("aria-label", tr("Nom de l’épingle"));
+      ok.type = "button";
+      const garder = async () => {
+        const name = nom.value.trim();
+        if (!name) { nom.focus(); return; }
+        ok.disabled = true;
+        try {
+          await this._hass.callWS({ type: "galets/musique/epingler", name, media_type: adresse.media_type, item: adresse.id });
+          zone.replaceChildren(el("small", "", tr("Épinglé : retrouve-le dans « Mes listes ».")));
+        } catch {
+          ok.disabled = false;
+          this.dire(tr("L’épingle n’a pas été enregistrée. Réessaie."));
+        }
+      };
+      ok.addEventListener("click", garder);
+      nom.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); garder(); } });
+      zone.append(nom, ok);
+      return zone;
+    }
+    /* les liens épinglés passent devant mes listes */
+    async montrerEpingles(tour) {
+      const reponse = await this._hass.callWS({ type: "galets/musique/epingles" }).catch(() => null);
+      if (tour !== this.tour || !reponse?.epingles?.length) return;
+      const source = await this.sourceYoutube().catch(() => null);
+      if (tour !== this.tour || !source) return;
+      const bloc = el("section", "epingles"), grille = el("div", "grille");
+      grille.append(...reponse.epingles.map(({ name, media_type, item }) => {
+        const case_ = el("div", "epingle");
+        const retirer = this.bouton("retirer", "mdi:close", `${tr("Retirer l’épingle")} ${name}`, async () => {
+          /* deux touchers : on ne perd pas une épingle par mégarde */
+          if (!retirer.classList.contains("sur")) {
+            retirer.classList.add("sur");
+            setTimeout(() => retirer.classList.remove("sur"), 3000);
+            return;
+          }
+          try {
+            await this._hass.callWS({ type: "galets/musique/desepingler", media_type, item });
+            case_.remove();
+            if (!grille.childElementCount) bloc.remove();
+          } catch {
+            this.dire(tr("L’épingle n’a pas été retirée. Réessaie."));
+          }
+        });
+        case_.append(this.ligne({ name, media_type, uri: adresseInterne(source, { media_type, id: item }) }), retirer);
+        return case_;
+      }));
+      bloc.append(el("h3", "", tr("Épinglés")), grille);
+      this.resultats.prepend(bloc);
+      this.dire("");
     }
     /* les rangées « Mixés pour vous » de YouTube Music, quand le compte y est connecté ; elles arrivent après mes listes */
     async montrerMixes(tour) {

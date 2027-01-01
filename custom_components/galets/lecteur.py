@@ -14,11 +14,20 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
+from homeassistant.util.hass_dict import HassKey
 
 MUSIC_ASSISTANT = "music_assistant"
 NEXT_ITEMS = 20
 MIX_ROWS = 4
 MIX_ITEMS = 24
+PINS_MAX = 30
+PINS_STORE = "galets.musique"
+PINS_DATA: HassKey[tuple[Store[dict[str, Any]], asyncio.Lock]] = HassKey("galets_pins")
+PIN = {
+    probatio.Required("media_type"): probatio.In(["playlist", "track"]),
+    probatio.Required("item"): probatio.All(cv.string, probatio.Match(r"^[\w-]{1,128}$")),
+}
 
 
 def _player(
@@ -214,6 +223,83 @@ async def ws_mixes(
     connection.send_result(msg["id"], {"rangees": rows})
 
 
+def _pins(hass: HomeAssistant) -> tuple[Store[dict[str, Any]], asyncio.Lock]:
+    """The pinned links: one store for the home, and the lock that orders writes."""
+    if PINS_DATA not in hass.data:
+        hass.data[PINS_DATA] = (Store(hass, 1, PINS_STORE), asyncio.Lock())
+    return hass.data[PINS_DATA]
+
+
+async def _change_pins(hass: HomeAssistant, pin: dict[str, str], name: str | None) -> list:
+    """Pin a link under a name, or remove it when there is no name."""
+    store, lock = _pins(hass)
+    async with lock:
+        pins = ((await store.async_load()) or {}).get("pins", [])
+        key = (pin["media_type"], pin["item"])
+        others = [p for p in pins if (p["media_type"], p["item"]) != key]
+        if name is not None:
+            if len(others) >= PINS_MAX:
+                raise ValueError(f"No more than {PINS_MAX} pins")
+            others.append({"media_type": key[0], "item": key[1], "name": name})
+        # written at once: a pin must survive a restart right after it
+        await store.async_save({"pins": others})
+        return others
+
+
+async def async_erase_pins(hass: HomeAssistant) -> None:
+    """Forget the pinned links."""
+    await Store(hass, 1, PINS_STORE).async_remove()
+
+
+@websocket_api.websocket_command({probatio.Required("type"): "galets/musique/epingles"})
+@websocket_api.async_response
+async def ws_pins(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the pinned links."""
+    data = await _pins(hass)[0].async_load()
+    connection.send_result(msg["id"], {"epingles": (data or {}).get("pins", [])})
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "galets/musique/epingler",
+        probatio.Required("name"): probatio.All(
+            cv.string, probatio.Strip, probatio.Length(min=1, max=80)
+        ),
+        **PIN,
+    }
+)
+@websocket_api.async_response
+async def ws_pin(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Keep a pasted link under a name."""
+    try:
+        pins = await _change_pins(hass, msg, msg["name"])
+    except ValueError as err:
+        connection.send_error(msg["id"], "full", str(err))
+        return
+    connection.send_result(msg["id"], {"epingles": pins})
+
+
+@websocket_api.websocket_command(
+    {probatio.Required("type"): "galets/musique/desepingler", **PIN}
+)
+@websocket_api.async_response
+async def ws_unpin(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Remove a pinned link."""
+    connection.send_result(msg["id"], {"epingles": await _change_pins(hass, msg, None)})
+
+
 @callback
 def async_register(hass: HomeAssistant) -> None:
     """Register the commands of the player view."""
@@ -221,3 +307,6 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_lyrics)
     websocket_api.async_register_command(hass, ws_play)
     websocket_api.async_register_command(hass, ws_mixes)
+    websocket_api.async_register_command(hass, ws_pins)
+    websocket_api.async_register_command(hass, ws_pin)
+    websocket_api.async_register_command(hass, ws_unpin)

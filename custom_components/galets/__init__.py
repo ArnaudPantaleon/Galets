@@ -27,6 +27,7 @@ from .dashboard import (
     async_erase_dashboard,
     async_remove_dashboard,
 )
+from .lecteur import async_erase_pins
 from .lecteur import async_register as async_register_player
 from .notifications import Notifier, battery_threshold
 from .preferences import Preferences
@@ -111,5 +112,6 @@ async def async_remove_entry(hass: HomeAssistant, entry: GaletsConfigEntry) -> N
     """Remove the theme file and the notification choices."""
     await Preferences(hass).async_erase()
     await Store(hass, 1, f"{DOMAIN}.state").async_remove()
+    await async_erase_pins(hass)
     await async_erase_dashboard(hass)
     await async_remove_themes(hass)
