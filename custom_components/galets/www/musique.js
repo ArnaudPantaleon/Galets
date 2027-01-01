@@ -102,11 +102,11 @@ import { vague, LECTEUR } from "./galets.js";
     .grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
     .epingle{display:flex;gap:4px;align-items:center;min-width:0}
     .epingle>.r{flex:1;min-width:0}
-    .epingle .retirer{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:none;color:inherit;opacity:.6;cursor:pointer}
+    .epingle .retirer{flex:none;width:40px;height:40px;border-radius:50%;text-align:center;opacity:.6}
     .epingle .retirer.sur{background:var(--error-color,#c0392b);color:#fff;opacity:1}
     .epingler{display:flex;gap:8px;margin-top:8px;align-items:center}
-    .epingler input{flex:1;min-width:0;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--divider-color);background:none;color:inherit;font:inherit}
-    .epingler button{min-height:44px;padding:0 18px;border:0;border-radius:22px;background:var(--primary-color);color:var(--text-primary-color,#fff);font:inherit;font-weight:600;cursor:pointer}
+    .epingler input{height:44px;padding:0 16px;font-size:16px;border-radius:22px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.3)}
+    .epingler button{flex:none;min-height:44px;padding:0 18px;border-radius:22px;background:var(--primary-color,#f472b6);color:var(--text-primary-color,#fff);font-weight:600}
     .r{display:flex;align-items:center;gap:10px;min-width:0;padding:6px 10px 6px 6px;border-radius:18px;background:rgba(0,0,0,.3)}
     .r>div:last-child{flex:1;min-width:0}
     .r:active{transform:scale(.98)}
