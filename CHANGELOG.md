@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.11
+
+### Added
+- Player view: tap a title of the upcoming queue to play it.
+
 ## 0.8.10
 
 ### Added

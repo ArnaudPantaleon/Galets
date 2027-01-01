@@ -116,7 +116,9 @@ import { vague, LECTEUR } from "./galets.js";
     .paroles p{margin:0;padding:8px 6px;font-size:24px;font-weight:700;line-height:1.3;opacity:.38;transition:opacity .25s}
     .paroles p.ici{opacity:1}
     .paroles.fixes p{font-size:18px;opacity:.9;padding:3px 6px}
-    .suivants .r{margin-bottom:8px}
+    .suivants .r{margin-bottom:8px;width:100%;border:0;text-align:left;cursor:pointer}
+    .suivants .r[data-etat]{animation:attente 1s ease-in-out infinite}
+    @keyframes attente{50%{opacity:.5}}
     @media (orientation:portrait){.vue{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:14px;padding:16px}
       .pochette{width:min(60%,24vh)}.droite{margin-top:0}.gauche{padding-top:40px;gap:8px}}
     @media (max-height:520px) and (orientation:landscape){.gauche{gap:6px}.pochette{width:min(100%,34vh)}.noms b{font-size:18px}.noms small{font-size:14px}.droite{margin-top:56px}}
@@ -443,7 +445,9 @@ import { vague, LECTEUR } from "./galets.js";
       demander("galets/musique/file").then((file) => {
         if (cle !== this.cleVue) return;
         const liste = file?.suivants?.map((m) => {
-          const ligne = el("div", "r");
+          const ligne = el("button", "r");
+          ligne.type = "button";
+          ligne.addEventListener("click", () => this.jouer(m.id, ligne));
           const image = el("div", "i");
           if (m.image) image.style.backgroundImage = `url(${JSON.stringify(m.image)})`;
           else { const i = document.createElement("ha-icon"); i.setAttribute("icon", "mdi:music-note"); image.append(i); }
@@ -469,6 +473,16 @@ import { vague, LECTEUR } from "./galets.js";
       this.paroles.replaceChildren(...(synchro.length ? this.lignes.map((l) => l.p)
         : paroles?.texte ? paroles.texte.split(/\r?\n/).map((t) => el("p", "", t || " ")) : vide(paroles ? tr("Pas de paroles pour ce titre.") : tr("Paroles indisponibles."))));
       this.defiler();
+    }
+    /* toucher un titre de la file le lance tout de suite */
+    async jouer(item, ligne) {
+      ligne.dataset.etat = "envoi";
+      try {
+        await this._hass.callWS({ type: "galets/musique/jouer", entity_id: this.lecteur, item });
+      } catch {
+        delete ligne.dataset.etat;
+        ligne.querySelector("small").textContent = tr("Impossible de lancer ce titre.");
+      }
     }
     /* la ligne chantée s'allume et reste au milieu */
     defiler() {

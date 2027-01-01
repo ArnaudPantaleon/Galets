@@ -8,7 +8,7 @@ import asyncio
 from typing import Any
 
 import probatio
-from homeassistant.auth.permissions.const import POLICY_READ
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import Unauthorized
@@ -23,9 +23,10 @@ def _player(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     entity_id: str,
+    policy: str = POLICY_READ,
 ) -> tuple[Any, str] | None:
     """Return the Music Assistant client and player behind a media player."""
-    if not connection.user.permissions.check_entity(entity_id, POLICY_READ):
+    if not connection.user.permissions.check_entity(entity_id, policy):
         raise Unauthorized
     entity = er.async_get(hass).async_get(entity_id)
     if not entity or entity.platform != MUSIC_ASSISTANT:
@@ -78,7 +79,12 @@ async def ws_queue(
         msg["id"],
         {
             "suivants": [
-                {"titre": item.name, "duree": item.duration, "image": _image(item)}
+                {
+                    "id": item.queue_item_id,
+                    "titre": item.name,
+                    "duree": item.duration,
+                    "image": _image(item),
+                }
                 for item in items[1:]
             ]
         },
@@ -126,8 +132,38 @@ async def ws_lyrics(
     )
 
 
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "galets/musique/jouer",
+        probatio.Required("entity_id"): cv.entity_id,
+        probatio.Required("item"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_play(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Jump to a title of the queue."""
+    found = _player(hass, connection, msg["entity_id"], POLICY_CONTROL)
+    if not found:
+        connection.send_error(msg["id"], "not_found", "Not a Music Assistant player")
+        return
+    mass, player_id = found
+    try:
+        async with asyncio.timeout(20):
+            queue = await mass.player_queues.get_active_queue(player_id)
+            await mass.player_queues.play_index(queue.queue_id, msg["item"])
+    except Exception as err:  # noqa: BLE001 - whatever the server answers
+        connection.send_error(msg["id"], "unavailable", str(err))
+        return
+    connection.send_result(msg["id"])
+
+
 @callback
 def async_register(hass: HomeAssistant) -> None:
     """Register the commands of the player view."""
     websocket_api.async_register_command(hass, ws_queue)
     websocket_api.async_register_command(hass, ws_lyrics)
+    websocket_api.async_register_command(hass, ws_play)

@@ -28,10 +28,11 @@ async def test_queue_and_lyrics(hass, hass_ws_client):
     )
     mass.player_queues.get_queue_items = AsyncMock(
         return_value=[
-            NS(name="One", duration=10, image=None),
-            NS(name="Two", duration=20, image=None),
+            NS(queue_item_id="a", name="One", duration=10, image=None),
+            NS(queue_item_id="b", name="Two", duration=20, image=None),
         ]
     )
+    mass.player_queues.play_index = AsyncMock()
     mass.send_command = AsyncMock(return_value=["words", "[00:01.00]words"])
     entry.runtime_data = NS(mass=mass)
     entry.mock_state(hass, ConfigEntryState.LOADED)
@@ -45,7 +46,7 @@ async def test_queue_and_lyrics(hass, hass_ws_client):
         {"type": "galets/musique/file", "entity_id": player.entity_id}
     )
     result = (await client.receive_json())["result"]
-    assert result == {"suivants": [{"titre": "Two", "duree": 20, "image": None}]}
+    assert result == {"suivants": [{"id": "b", "titre": "Two", "duree": 20, "image": None}]}
     mass.player_queues.get_active_queue.assert_awaited_with("p1")
 
     await client.send_json_auto_id(
@@ -53,6 +54,12 @@ async def test_queue_and_lyrics(hass, hass_ws_client):
     )
     result = (await client.receive_json())["result"]
     assert result == {"titre": "One", "texte": "words", "synchro": "[00:01.00]words"}
+
+    await client.send_json_auto_id(
+        {"type": "galets/musique/jouer", "entity_id": player.entity_id, "item": "b"}
+    )
+    assert (await client.receive_json())["success"]
+    mass.player_queues.play_index.assert_awaited_with("q", "b")
 
     await client.send_json_auto_id(
         {"type": "galets/musique/file", "entity_id": "media_player.other"}
