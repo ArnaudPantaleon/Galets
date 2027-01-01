@@ -83,6 +83,7 @@ const EN = {
   "Pas de paroles pour ce titre.": "No lyrics for this title.",
   "Paroles indisponibles.": "Lyrics unavailable.",
   "Impossible de lancer ce titre.": "Could not play this title.",
+  "Couleur": "Colour",
   "Cet appareil": "This device", "Position dans le titre": "Position in the track",
   "Artiste, titre, album…": "Artist, track, album…",
   "Chercher une musique": "Search for music",

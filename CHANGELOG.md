@@ -5,6 +5,9 @@
 ### Added
 - Player view: tap a title of the upcoming queue to play it.
 
+### Changed
+- House card: the colour buttons of a light are replaced by a slider with every colour, from warm and cold white to the whole colour wheel.
+
 ## 0.8.10
 
 ### Added

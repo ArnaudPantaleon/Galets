@@ -39,6 +39,23 @@ import { vague, LECTEUR } from "./galets.js";
 
   const el = (t, a = {}, p) => { const n = document.createElementNS(NS, t); for (const k in a) n.setAttribute(k, a[k]); p?.append(n); return n; };
   const pts = (q) => q.map((p) => p.join(",")).join(" ");
+  /* nuancier : du blanc chaud au blanc froid sur le premier cinquième, puis tout le cercle des couleurs */
+  const BLANCS = [[255, 217, 160], [223, 239, 255]], PART_BLANCS = 0.2;
+  const nuance = (v) => {
+    if (v <= PART_BLANCS) return BLANCS[0].map((c, i) => Math.round(c + (BLANCS[1][i] - c) * (v / PART_BLANCS)));
+    const h = ((v - PART_BLANCS) / (1 - PART_BLANCS)) * 330;
+    return [5, 3, 1].map((n) => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - Math.max(0, Math.min(k, 4 - k, 1)))); });
+  };
+  /* l'endroit du nuancier le plus proche de la couleur actuelle de la lampe */
+  const placeDe = (rvb) => {
+    if (!rvb) return 0;
+    let place = 0, ecart = Infinity;
+    for (let i = 0; i <= 200; i++) {
+      const e = nuance(i / 200).reduce((t, c, k) => t + (c - rvb[k]) ** 2, 0);
+      if (e < ecart) [place, ecart] = [i / 200, e];
+    }
+    return place;
+  };
   const html = (t, cls, texte) => { const n = document.createElement(t); if (cls) n.className = cls; if (texte !== undefined) n.textContent = texte; return n; };
   const nombre = (s) => { const n = parseFloat(s); return Number.isFinite(n) ? n : undefined; };
   const ecrit = (n, d = 1) => n.toLocaleString(LIEU, { maximumFractionDigits: d });
@@ -84,8 +101,11 @@ import { vague, LECTEUR } from "./galets.js";
     .rang{display:flex;gap:6px;flex-wrap:wrap}
     button{font:700 13px Montserrat,system-ui,sans-serif;color:#fff;background:#ffffff1c;border:0;min-height:40px;padding:0 14px;cursor:pointer;border-radius:20px 12px}
     button.oui{background:#8FC4A8;color:#131816}button.sur{background:#d85a30}
-    .pastille{width:40px;padding:0;border-radius:50% 42%}.pastille.oui{outline:3px solid #fff}
     .attente{animation:attente 1s ease-in-out infinite}@keyframes attente{50%{opacity:.4}}
+    .lg.nuancier{height:44px;padding:0;flex:none;cursor:pointer}
+    .lg.nuancier i{position:absolute;top:50%;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50% 42%;border:3px solid #fff;box-shadow:0 2px 8px #0009;pointer-events:none}
+    .lg.nuancier.attente i{animation:pouls-nuance .7s ease-in-out infinite}
+    @keyframes pouls-nuance{50%{scale:.75}}
     .lg{justify-content:center;margin-top:8px;cursor:ew-resize;touch-action:none}.lg b{position:relative;font-size:15px;text-shadow:0 1px 4px #000a;pointer-events:none}
     p{margin:6px 0;font-size:14px}
     @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
@@ -780,6 +800,45 @@ import { vague, LECTEUR } from "./galets.js";
       z.onkeydown = (ev) => { const d = { ArrowRight: 0.05, ArrowUp: 0.05, ArrowLeft: -0.05, ArrowDown: -0.05 }[ev.key]; if (d) { ev.preventDefault(); v = Math.min(1, Math.max(0, v + d)); peindre(); valider(v, z); } };
       peindre();
     }
+    /* toutes les couleurs sur une ligne : la lampe suit le doigt, puis reçoit la couleur choisie au lâcher */
+    nuancier(parent, nom, valeur, envoyer) {
+      const z = html("div", "lg nuancier");
+      z.setAttribute("role", "slider");
+      z.setAttribute("aria-label", nom);
+      z.setAttribute("aria-valuemin", "0");
+      z.setAttribute("aria-valuemax", "100");
+      z.tabIndex = 0;
+      const points = Array.from({ length: 51 }, (_, i) => `rgb(${nuance(i / 50)}) ${i * 2}%`);
+      z.style.background = `linear-gradient(90deg,${points.join(",")})`;
+      const galet = html("i");
+      z.append(galet);
+      parent.append(z);
+      let v = valeur, dernier = 0;
+      const peindre = () => {
+        galet.style.left = `calc(18px + (100% - 36px) * ${v})`;
+        galet.style.background = `rgb(${nuance(v)})`;
+        z.setAttribute("aria-valuenow", String(Math.round(v * 100)));
+      };
+      const suivre = (ev) => {
+        const r = z.getBoundingClientRect();
+        v = Math.min(1, Math.max(0, (ev.clientX - r.left - 18) / (r.width - 36)));
+        peindre();
+      };
+      z.onpointerdown = (ev) => { this._glisse = true; dernier = Date.now(); z.setPointerCapture(ev.pointerId); suivre(ev); };
+      z.onpointermove = (ev) => {
+        if (!z.hasPointerCapture(ev.pointerId)) return;
+        suivre(ev);
+        /* au plus deux ordres par seconde pendant le glissement, pour ne pas saturer les ampoules */
+        if (Date.now() - dernier > 500) { dernier = Date.now(); envoyer(nuance(v)); }
+      };
+      z.onpointerup = () => { this._glisse = false; envoyer(nuance(v), z); };
+      z.onpointercancel = () => { this._glisse = false; this.panneau(); };
+      z.onkeydown = (ev) => {
+        const d = { ArrowRight: 0.03, ArrowUp: 0.03, ArrowLeft: -0.03, ArrowDown: -0.03 }[ev.key];
+        if (d) { ev.preventDefault(); v = Math.min(1, Math.max(0, v + d)); peindre(); envoyer(nuance(v), z); }
+      };
+      peindre();
+    }
     panneau() {
       if (this._glisse || !this._vue) return;
       const t = this._vue, p = t.piece, s = t.etat, R = this._reglages, hass = this._hass;
@@ -802,14 +861,12 @@ import { vague, LECTEUR } from "./galets.js";
         const couleurs = p.lumieres.filter((id) => modes(id).some((m) => ["hs", "rgb", "rgbw", "rgbww", "xy"].includes(m)));
         if (variables.length) this.curseur(R, tr("Intensité"), "#d99a1c", s.lumiere ? s.intensite : 0, (v) => `${Math.round(v * 100)} %`, (v, z) => this.commander(z, "light", "turn_on", { entity_id: variables, brightness_pct: Math.max(1, Math.round(v * 100)) }));
         if (couleurs.length) {
-          const c = rang();
-          c.style.marginTop = "8px";
-          for (const [rvb, nom] of [[[255, 217, 160], tr("Blanc chaud")], [[223, 239, 255], tr("Blanc froid")], [[255, 90, 90], tr("Rouge")], [[79, 155, 255], tr("Bleu")], [[110, 224, 138], tr("Vert")], [[199, 125, 255], tr("Violet")]]) {
-            const b = bouton(c, "", false, (b) => this.commander(b, "light", "turn_on", { entity_id: couleurs, rgb_color: rvb }), "pastille");
-            b.style.background = `rgb(${rvb})`;
-            b.title = nom;
-            b.setAttribute("aria-label", nom);
-          }
+          const actuelle = couleurs.map((id) => hass.states[id]).find((e) => e?.state === "on" && e.attributes.rgb_color)?.attributes.rgb_color;
+          this.nuancier(R, tr("Couleur"), placeDe(actuelle), (rvb, z) => {
+            const donnees = { entity_id: couleurs, rgb_color: rvb };
+            if (z) this.commander(z, "light", "turn_on", donnees);
+            else this._hass.callService("light", "turn_on", donnees)?.catch?.(() => {});
+          });
         }
       }
       for (const id of p.chauffages) {
