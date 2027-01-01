@@ -78,6 +78,12 @@ import { vague, LECTEUR } from "./galets.js";
     input:focus{border-color:var(--primary-color,#f472b6)}
     input::placeholder{color:rgba(255,255,255,.65)}
     .rond{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:56% 44% 50% 50%/48% 52% 48% 52%;background:rgba(0,0,0,.38)}
+    .charge{position:relative}
+    .charge ha-icon{visibility:hidden}
+    .charge::after{content:"";position:absolute;inset:0;margin:auto;box-sizing:border-box;width:24px;height:24px;border-radius:50%;border:3px solid rgba(255,255,255,.3);border-top-color:#fff;animation:tourne .8s linear infinite}
+    .grand.charge::after{width:38px;height:38px;border-width:4px}
+    .epingle .retirer.charge{opacity:1}
+    @keyframes tourne{to{transform:rotate(1turn)}}
     .micro{background:color-mix(in srgb,var(--primary-color,#f472b6) 75%,#000)}
     .micro.actif{animation:ecoute 1s ease-in-out infinite}
     @keyframes ecoute{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--primary-color,#f472b6) 40%,transparent)}}
@@ -308,6 +314,15 @@ import { vague, LECTEUR } from "./galets.js";
       if (action) b.addEventListener("click", action);
       return b;
     }
+    /* précédent ou suivant ; on peut rappuyer pendant le chargement pour sauter plusieurs titres */
+    boutonPasser(service) {
+      const suivant = service === "media_next_track";
+      return this.bouton(`rond ${service}`, suivant ? "mdi:skip-next" : "mdi:skip-previous", tr(suivant ? "Suivant" : "Précédent"), () => this.passer(service));
+    }
+    /* le dessin du bouton laisse la place à un rond qui tourne */
+    charge(boutons, oui) {
+      for (const b of boutons) if (b.classList.contains("charge") !== oui) { b.classList.toggle("charge", oui); b.setAttribute("aria-busy", oui); }
+    }
     construire() {
       const root = this.attachShadow({ mode: "open" });
       const carte = el("ha-card");
@@ -341,10 +356,9 @@ import { vague, LECTEUR } from "./galets.js";
       this.titre = el("b"); this.artiste = el("small");
       texte.append(this.titre, this.artiste);
       const agir = (service) => () => this._hass.callService("media_player", service, { entity_id: this.lecteur });
-      this.pause = this.bouton("rond", "mdi:play-pause", tr("Lecture ou pause"), agir("media_play_pause"));
+      this.pause = this.bouton("rond pause", "mdi:play-pause", tr("Lecture ou pause"), agir("media_play_pause"));
       const boutons = el("div", "boutons");
-      boutons.append(this.bouton("rond", "mdi:skip-previous", tr("Précédent"), agir("media_previous_track")), this.pause,
-        this.bouton("rond", "mdi:skip-next", tr("Suivant"), agir("media_next_track")));
+      boutons.append(this.boutonPasser("media_previous_track"), this.pause, this.boutonPasser("media_next_track"));
       /* barre de progression : toucher ou glisser pour sauter dans le titre */
       this.temps = el("div", "temps");
       this.ecoule = el("span"); this.total = el("span");
@@ -355,7 +369,7 @@ import { vague, LECTEUR } from "./galets.js";
       this.temps.append(this.ecoule, this.barre, this.total);
       const agrandir = this.bouton("rond agrandir", "mdi:arrow-expand", tr("Agrandir le lecteur"), () => this.ouvrir());
       texte.addEventListener("click", () => this.ouvrir());
-      const radio = this.bouton("rond", "mdi:radio-tower", tr("Radio de l’artiste"), () => this.radioEnCours(radio));
+      const radio = this.bouton("rond radio-ici", "mdi:radio-tower", tr("Radio de l’artiste"), () => this.radioEnCours());
       boutons.append(radio, agrandir);
       this.mini = el("div", "mini");
       this.mini.addEventListener("click", () => this.ouvrir());
@@ -384,11 +398,10 @@ import { vague, LECTEUR } from "./galets.js";
       this.vueBarre.addEventListener("input", () => { this.glisse = true; this.vueEcoule.textContent = duree(this.vueBarre.value); });
       this.vueBarre.addEventListener("change", () => this.sauter(Number(this.vueBarre.value)));
       temps.append(this.vueEcoule, this.vueBarre, this.vueTotal);
-      this.vuePause = this.bouton("rond grand", "mdi:play", tr("Lecture ou pause"), agir("media_play_pause"));
+      this.vuePause = this.bouton("rond grand pause", "mdi:play", tr("Lecture ou pause"), agir("media_play_pause"));
       const boutons = el("div", "boutons");
-      boutons.append(this.bouton("rond", "mdi:skip-previous", tr("Précédent"), agir("media_previous_track")), this.vuePause,
-        this.bouton("rond", "mdi:skip-next", tr("Suivant"), agir("media_next_track")));
-      const radio = this.bouton("rond", "mdi:radio-tower", tr("Radio de l’artiste"), () => this.radioEnCours(radio));
+      boutons.append(this.boutonPasser("media_previous_track"), this.vuePause, this.boutonPasser("media_next_track"));
+      const radio = this.bouton("rond radio-ici", "mdi:radio-tower", tr("Radio de l’artiste"), () => this.radioEnCours());
       boutons.append(radio);
       this.volume = el("div", "volume");
       this.son = curseur(tr("Volume"), 5);
@@ -501,6 +514,46 @@ import { vague, LECTEUR } from "./galets.js";
         : paroles?.texte ? paroles.texte.split(/\r?\n/).map((t) => el("p", "", t || " ")) : vide(paroles ? tr("Pas de paroles pour ce titre.") : tr("Paroles indisponibles."))));
       this.defiler();
     }
+    async passer(service) {
+      const tour = (this.tourPasse = (this.tourPasse ?? 0) + 1), avant = this.repere(this.lecteur);
+      this.charge(this.shadowRoot.querySelectorAll(".media_previous_track,.media_next_track"), false);
+      const boutons = this.shadowRoot.querySelectorAll(`.${service}`);
+      this.charge(boutons, true);
+      try {
+        await this._hass.callService("media_player", service, { entity_id: avant.lecteur });
+        await this.demarre(avant, 15000, () => tour === this.tourPasse);
+      } catch (erreur) {
+        console.warn("Galets musique", erreur);
+      }
+      if (tour === this.tourPasse) this.charge(boutons, false);
+    }
+    /* ce que joue un lecteur avant une commande, pour reconnaître le moment où la suite démarre */
+    repere(lecteur) {
+      const e = this._hass.states[lecteur], a = e?.attributes ?? {}, joue = e?.state === "playing";
+      const ecoule = joue && a.media_position_updated_at ? (Date.now() - new Date(a.media_position_updated_at).getTime()) / 1000 : 0;
+      return { lecteur, joue, etat: e?.state, titre: a.media_content_id ?? a.media_title, position: (a.media_position ?? 0) + ecoule };
+    }
+    /* Home Assistant répond avant que la musique parte : on attend un autre titre, ou le même repris au début, et le son sur cet appareil */
+    async demarre(avant, limite, encore = () => true) {
+      for (const fin = Date.now() + limite; Date.now() < fin && encore(); await new Promise((suite) => setTimeout(suite, 250))) {
+        const m = this.repere(avant.lecteur), autre = m.titre !== avant.titre;
+        if (autre && m.etat === "paused") return;
+        if (m.joue && (autre || !avant.joue || m.position < avant.position - 2) && !(avant.lecteur === this.lecteur && this.muet())) return;
+      }
+    }
+    /* cet appareil devrait jouer, mais n'a pas encore reçu de son */
+    muet() {
+      if (!this.moi || this.lecteur !== entiteDe(this._hass, this.moi.nom)) return false;
+      return (this.moi.lecteur.scheduler?.measureBufferedPlaybackRunwaySec?.() ?? 1) <= 0;
+    }
+    /* entre deux titres, sans appui : le bouton lecture montre que ça charge */
+    majCharge() {
+      const etat = this._hass.states[this.lecteur]?.state;
+      if (etat === "buffering" || (etat === "playing" && this.muet())) this.videDepuis ??= Date.now();
+      else this.videDepuis = undefined;
+      const vide = this.videDepuis ? Date.now() - this.videDepuis : 0;
+      this.charge([this.pause, this.vuePause].filter(Boolean), vide > 600 && vide < 30000 && !this.shadowRoot.querySelector(".charge:not(.pause)"));
+    }
     /* toucher un titre de la file le lance tout de suite */
     async jouer(item, ligne) {
       ligne.dataset.etat = "envoi";
@@ -590,7 +643,7 @@ import { vague, LECTEUR } from "./galets.js";
       else if (this.etiquette.parentNode !== this.cours) this.cours.prepend(this.etiquette);
       this.barre.classList.toggle("joue", e?.state === "playing");
       this.avancer();
-      if (!this.cours.hidden && e.state === "playing") this.horloge ??= setInterval(() => this.avancer(), 500);
+      if (!this.cours.hidden && e.state !== "paused") this.horloge ??= setInterval(() => this.avancer(), 500);
       else this.arreterHorloge();
     }
     arreterHorloge() { clearInterval(this.horloge); this.horloge = undefined; }
@@ -611,6 +664,7 @@ import { vague, LECTEUR } from "./galets.js";
       return Math.min(position, a.media_duration || position);
     }
     avancer() {
+      this.majCharge();
       const a = this._hass.states[this.lecteur]?.attributes ?? {};
       this.temps.hidden = !(a.media_duration > 0);
       if (this.vue) this.vueBarre.parentNode.hidden = this.temps.hidden;
@@ -861,27 +915,31 @@ import { vague, LECTEUR } from "./galets.js";
     /* un artiste : le toucher comme avant, ou lancer sa radio */
     avecRadio(m) {
       const case_ = el("div", "epingle"), ligne = this.ligne(m);
-      const radio = this.bouton("retirer radio", "mdi:radio-tower", `${tr("Radio de")} ${m.name}`, () => this.lancer(m, ligne, ligne.querySelector("small"), true));
+      const radio = this.bouton("retirer radio", "mdi:radio-tower", `${tr("Radio de")} ${m.name}`, () => this.lancer(m, ligne, ligne.querySelector("small"), radio));
       case_.append(ligne, radio);
       return case_;
     }
     /* la radio de l'artiste qu'on écoute : Music Assistant enchaîne avec des titres proches */
-    async radioEnCours(bouton) {
-      if (bouton.disabled) return;
+    async radioEnCours() {
+      if (this.radioPart) return;
+      this.radioPart = true;
       this.debloquer();
-      bouton.disabled = true;
+      const boutons = this.shadowRoot.querySelectorAll(".radio-ici");
+      this.charge(boutons, true);
       try {
-        const lecteur = this.lecteur;
-        const { artiste } = await this._hass.callWS({ type: "galets/musique/artiste", entity_id: lecteur });
-        if (!artiste) { this.dire(tr("Pas d’artiste connu pour ce titre.")); return; }
-        await this._hass.callService("music_assistant", "play_media", { media_id: artiste.uri, media_type: "artist", enqueue: "replace", radio_mode: true }, { entity_id: lecteur });
+        const avant = this.repere(this.lecteur);
+        const { artiste } = await this._hass.callWS({ type: "galets/musique/artiste", entity_id: avant.lecteur });
+        if (!artiste) { this.dire(tr("Pas d’artiste connu pour ce titre.")); this.vue.close(); return; }
+        await this._hass.callService("music_assistant", "play_media", { media_id: artiste.uri, media_type: "artist", enqueue: "replace", radio_mode: true }, { entity_id: avant.lecteur });
+        await this.demarre(avant, 40000);
         this.dire(`${tr("Radio de")} ${artiste.name}`);
-        this.vue.close();
       } catch (erreur) {
         console.warn("Galets musique", erreur);
         this.dire(tr("La radio n’a pas démarré. Réessaie."));
+        this.vue.close(); // le message est sur la carte, derrière
       } finally {
-        bouton.disabled = false;
+        this.radioPart = false;
+        this.charge(boutons, false);
       }
     }
     ligne(m) {
@@ -897,20 +955,23 @@ import { vague, LECTEUR } from "./galets.js";
       b.addEventListener("click", () => this.lancer(m, b, sous));
       return b;
     }
-    async lancer(m, ligne, sous, radio = false) {
+    async lancer(m, ligne, sous, radio) {
       if (ligne.dataset.etat) return;
       this.debloquer(); // avant toute attente : le navigateur n'autorise le son que pendant le toucher
       const avant = sous.textContent;
       ligne.dataset.etat = "envoi";
-      sous.textContent = tr("Lancement…"); // YouTube peut mettre une dizaine de secondes
+      sous.textContent = tr("Lancement…"); // YouTube peut mettre une vingtaine de secondes
+      if (radio) this.charge([radio], true);
       try {
-        const lecteur = await this.cible();
+        const lecteur = await this.cible(), repere = this.repere(lecteur);
         await this._hass.callService("music_assistant", "play_media", { media_id: m.uri, media_type: m.media_type, enqueue: "replace", ...(radio && { radio_mode: true }) }, { entity_id: lecteur });
+        await this.demarre(repere, 40000);
       } catch (erreur) {
         console.warn("Galets musique", erreur);
         this.dire(`${tr("La lecture n’a pas démarré. Réessaie.")} (${erreur?.message ?? erreur?.code ?? erreur})`);
       }
       sous.textContent = avant;
+      if (radio) this.charge([radio], false);
       delete ligne.dataset.etat;
     }
   }

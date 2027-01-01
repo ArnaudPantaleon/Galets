@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.15
+
+### Changed
+- Music card: the artist radio, previous and next buttons turn into a loading ring until the music really starts. The play button shows it when sound is late between two tracks.
+- Music card: starting an artist radio from the full screen player no longer closes it.
+
 ## 0.8.14
 
 ### Changed
