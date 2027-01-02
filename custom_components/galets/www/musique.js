@@ -409,14 +409,16 @@ import { vague, LECTEUR } from "./galets.js";
       this.volume = el("div", "volume");
       this.son = curseur(tr("Volume"), 5);
       this.son.addEventListener("annule", () => { this.regle = false; });
-      const regler = (niveau) => {
+      const regler = (niveau, sens) => {
+        const tel = this.telephone();
+        if (tel) { this.reglerTelephone(tel, sens ? tel.niveau + sens : Math.round(niveau / 100 * tel.max)); return; }
         this.son.value = Math.min(100, Math.max(0, niveau));
         this._hass.callService("media_player", "volume_set", { entity_id: this.lecteur, volume_level: this.son.value / 100 });
       };
       this.son.addEventListener("input", () => { this.regle = true; });
       this.son.addEventListener("change", () => { this.regle = false; regler(Number(this.son.value)); });
-      this.volume.append(this.bouton("rond", "mdi:volume-minus", tr("Baisser le volume"), () => regler(Number(this.son.value) - 5)),
-        this.son, this.bouton("rond", "mdi:volume-plus", tr("Monter le volume"), () => regler(Number(this.son.value) + 5)));
+      this.volume.append(this.bouton("rond", "mdi:volume-minus", tr("Baisser le volume"), () => regler(Number(this.son.value) - 5, -1)),
+        this.son, this.bouton("rond", "mdi:volume-plus", tr("Monter le volume"), () => regler(Number(this.son.value) + 5, 1)));
       gauche.append(this.pochette, noms, temps, boutons, this.volume);
       const droite = el("div", "droite");
       const onglets = el("div", "onglets");
@@ -469,14 +471,44 @@ import { vague, LECTEUR } from "./galets.js";
         note.setAttribute("icon", "mdi:music-note");
         this.pochette.replaceChildren(...(image ? [] : [note]));
       }
-      this.volume.hidden = !(a.supported_features & 4) || a.volume_level === undefined;
-      if (!this.regle && a.volume_level !== undefined) this.son.value = Math.round(a.volume_level * 100);
+      const tel = this.telephone();
+      this.volume.hidden = !tel && (!(a.supported_features & 4) || a.volume_level === undefined);
+      if (!this.regle) {
+        if (tel) this.son.value = Math.round(tel.niveau / tel.max * 100);
+        else if (a.volume_level !== undefined) this.son.value = Math.round(a.volume_level * 100);
+      }
       const cle = [this.lecteur, a.media_content_id, a.media_title].join("|");
       if (cle !== this.cleVue) {
         this.cleVue = cle;
         this.charger(cle, a.media_title);
       }
       this.defiler();
+    }
+    /* « Cet appareil » sur un téléphone Android : la page ne peut pas toucher au volume du système,
+       l'application compagnon si (capteur « volume de la musique » activé). Rien de sûr : on ne devine pas */
+    telephone() {
+      const hass = this._hass, ua = navigator.userAgent;
+      if (this.config.player || this.choisi !== ICI || this.natif || modele.length < 4 || !/Home Assistant\//.test(ua) || !/Android/.test(ua)) return;
+      if (!this.moi || this.lecteur !== entiteDe(hass, this.moi.nom)) return;
+      const trouves = Object.values(hass.entities ?? {})
+        .filter((e) => e.platform === "mobile_app" && e.entity_id.endsWith("_volume_level_music") && simple(hass.devices?.[e.device_id]?.model) === modele);
+      if (trouves.length !== 1) return; // deux appareils du même modèle : impossible de savoir lequel on tient
+      const capteur = hass.states[trouves[0].entity_id];
+      const service = `mobile_app_${String(hass.devices[trouves[0].device_id].name).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")}`;
+      const niveau = Number(capteur?.state), max = Number(capteur?.attributes.max);
+      if (!(max > 0) || !Number.isFinite(niveau) || !hass.services?.notify?.[service]) return;
+      /* juste après un réglage, on garde le cran choisi en attendant que le téléphone le confirme */
+      const v = this.sonVoulu;
+      const attend = v && v.avant === capteur.last_updated && Date.now() < v.fin;
+      return { service, max, niveau: attend ? v.cran : niveau, date: capteur.last_updated };
+    }
+    reglerTelephone(tel, voulu) {
+      const cran = Math.min(tel.max, Math.max(0, voulu));
+      this.son.value = Math.round(cran / tel.max * 100);
+      this.sonVoulu = { cran, avant: tel.date, fin: Date.now() + 5000 };
+      this._hass.callService("notify", tel.service, { message: "command_volume_level", data: { media_stream: "music_stream", command: cran, ttl: 0, priority: "high" } });
+      /* le lecteur reste à fond : c'est le volume du téléphone qui dose */
+      if (this._hass.states[this.lecteur]?.attributes.volume_level < 1) this._hass.callService("media_player", "volume_set", { entity_id: this.lecteur, volume_level: 1 });
     }
     async charger(cle, titre, essai = 0) {
       const demander = (type) => this._hass.callWS({ type, entity_id: this.lecteur }).catch(() => null);

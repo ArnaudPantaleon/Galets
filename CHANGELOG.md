@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.17
+
+### Added
+- Music card: on "This device" in the Android companion app, the volume slider of the full screen player follows the phone's media volume, and sets it. It needs the "Volume level music" sensor enabled in the app, and the Do Not Disturb access the app asks for on the first change.
+
 ## 0.8.16
 
 ### Fixed

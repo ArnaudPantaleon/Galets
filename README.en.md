@@ -83,7 +83,7 @@ Six drawings to choose from, for one radiator or all of them. Slide your finger 
 
 ![The Music, Timer, Electricity and Recycling center cards](docs/everyday.jpg)
 
-**Music** (with Music Assistant): tap the microphone and say what you want to hear, or type it. It plays on the device in your hand, or on the player you choose, with a progress bar and controls. **Timer** with egg cooking, **Electricity** from a Linky meter (myEnedis, France) and **Recycling center** with its opening hours.
+**Music** (with Music Assistant): tap the microphone and say what you want to hear, or type it. It plays on the device in your hand, or on the player you choose, with a progress bar and controls. For the volume slider to follow the buttons of an Android phone, enable the “Volume level music” sensor in the Home Assistant app, and grant the “Do Not Disturb” access it asks for on the first change. **Timer** with egg cooking, **Electricity** from a Linky meter (myEnedis, France) and **Recycling center** with its opening hours.
 
 ## Shopping sorted by aisle
 

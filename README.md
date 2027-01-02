@@ -83,7 +83,7 @@ Six dessins au choix, pour un radiateur ou tous à la fois. La température se r
 
 ![Les cartes Musique, Minuteur, Électricité et Déchèterie](docs/everyday-fr.jpg)
 
-**Musique** (avec Music Assistant) : touchez le micro et dites ce que vous voulez écouter, ou écrivez-le. Le son sort de l’appareil que vous tenez, ou du lecteur de votre choix, avec une barre de progression et les contrôles. **Minuteur** avec la cuisson des œufs, **Électricité** d’après votre compteur Linky (myEnedis) et **Déchèterie** avec ses horaires d’ouverture.
+**Musique** (avec Music Assistant) : touchez le micro et dites ce que vous voulez écouter, ou écrivez-le. Le son sort de l’appareil que vous tenez, ou du lecteur de votre choix, avec une barre de progression et les contrôles. Pour que le curseur de volume suive les boutons d’un téléphone Android, activez le capteur « Niveau du volume de la musique » dans l’application Home Assistant, et accordez l’accès « Ne pas déranger » qu’elle demande au premier réglage. **Minuteur** avec la cuisson des œufs, **Électricité** d’après votre compteur Linky (myEnedis) et **Déchèterie** avec ses horaires d’ouverture.
 
 ## Des courses rangées par rayon
 
